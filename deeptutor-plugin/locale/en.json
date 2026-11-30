@@ -1,7 +1,7 @@
 {
   "meta": {
-    "title": "DeepTutor integration",
-    "description": "DeepTutor as a real plugin: agent tools drive the local DeepTutor CLI (tutoring capabilities, knowledge bases, sessions), the CLI installs automatically, and real learning state renders as a chat dashboard panel.",
+    "title": "Pure-JS Study Mode",
+    "description": "Pure-JavaScript study mode plugin: study_teach explanations, study_quiz (answered in the deeptutor-quiz chat fence, graded by the host /api/study/grade route), study_kb knowledge-base management with BM25 retrieval, study_review for the latest grade. deeptutor-dashboard / deeptutor-quiz chat fences plus Wrong Answers / Knowledge Base / Review sidebar pages. Data lives under <workspace>/.study/ with 1/3/7/21-day spaced repetition. Zero Python dependency.",
     "detail": "docs/DETAIL.md"
   },
   "study": {

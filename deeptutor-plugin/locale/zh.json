@@ -1,7 +1,7 @@
 {
   "meta": {
-    "title": "DeepTutor 集成",
-    "description": "将 DeepTutor 作为真实插件接入：Agent 工具驱动本地 DeepTutor CLI（辅导能力、知识库、会话），CLI 缺失时自动安装，真实学习状态以聊天面板渲染。",
+    "title": "纯 JS 学习模式",
+    "description": "纯 JavaScript 学习模式插件：study_teach 讲解、study_quiz 出题（deeptutor-quiz 围栏作答，宿主 /api/study/grade 判分）、study_kb 知识库管理与 BM25 检索、study_review 读取成绩；聊天内 deeptutor-dashboard / deeptutor-quiz 围栏，侧栏错题本 / 知识库 / 温习三页；数据存于 <workspace>/.study/，错题间隔复习 1/3/7/21 天。零 Python 依赖。",
     "detail": "docs/DETAIL.zh.md"
   },
   "study": {

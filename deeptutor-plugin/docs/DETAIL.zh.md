@@ -117,7 +117,7 @@ correctAnswer, explanation, wrongAt, dueAt, mastered, masteredAt, intervalDays`�
 
 `cordis.patch.yml` 承担两项职责：
 
-1. **插件注册** — `id: deeptutor` 指向 `@local/deeptutor`，配置 `sandboxUrl`。
+1. **插件注册** — `id: deeptutor` 指向 `@local/deeptutor`（无额外配置）。
 2. **学习模式预设** — `id: preset-study`（`@deepseek-ai/dsh-agent-preset`，order 5），
    persona 后缀包含工具清单、铁律与围栏约定；插件列表精简到必须项
    （persona、tool-todo、tool-web、present、tool-ask-user、tool-fs、tool-fs-search、deeptutor）。

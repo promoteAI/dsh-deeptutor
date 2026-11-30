@@ -6,12 +6,13 @@
  *
  * Scenario:
  *   1. create a temp workspace directory
- *   2. drive study_kb create / add through the real plugin registration
- *      (apply(ctx) with captured ctx.tools.register)
- *   3. study_kb search returns BM25 evidence for the added doc
+ *   2. drive apply(ctx) with a captured ctx.tools.register + a fake
+ *      workspaceRegistry (the plugin must resolve the session workspace from
+ *      the registry, NOT process.cwd()) + captured fetch routes
+ *   3. study_kb create / add / search returns BM25 evidence for the added doc
  *   4. study_quiz confirms the quiz config
- *   5. simulate the /api/study/grade route handler: grade route input
- *      (questions + userAnswers) via the wa store — wrong answers persist
+ *   5. drive the REAL /api/study/grade route handler with a WHATWG Request
+ *      and read the WHATWG Response: wrong answers persist
  *   6. verify spaced-repetition interval advancement (wrong→1, correct
  *      1→3→7→21 with auto-master; wrong at any point resets)
  *   7. study_review picks up the last grade summary
@@ -19,7 +20,7 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, existsSync, readFileSync, readdirSync } from 'node:fs';
+import { mkdtempSync, rmSync, existsSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -30,26 +31,67 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 test('study mode end-to-end smoke', async () => {
   // -- 1. temp workspace ----------------------------------------------------
   const ws = mkdtempSync(path.join(tmpdir(), 'study-smoke-'));
-  // Route handlers resolve the workspace from DSH_WORKSPACE first.
+  // The plugin must NOT fall back to cwd/env when the registry has a workspace.
   const prevWorkspaceEnv = process.env.DSH_WORKSPACE;
-  process.env.DSH_WORKSPACE = ws;
+  delete process.env.DSH_WORKSPACE;
   const prevCwd = process.cwd();
 
   try {
     const wa = await import(pathToFileURL(path.join(PLUGIN_ROOT, 'src', 'wa.mjs')));
 
-    // -- 2. apply(ctx) registers the tools; capture them -------------------
+    // -- 2. apply(ctx) registers tools + fetch routes; capture them ---------
     const host = await import(pathToFileURL(path.join(PLUGIN_ROOT, 'index.js')));
     assert.equal(typeof host.apply, 'function', 'index.js exports apply(ctx)');
+    assert.deepEqual(
+      [...host.inject],
+      ['tools', 'systemPrompt', 'connection', 'workspaceRegistry'],
+      'inject declares workspaceRegistry',
+    );
 
     const registeredTools = [];
     let promptSection = null;
+    const registeredRoutes = new Map();
     host.apply({
       tools: { register: (t) => registeredTools.push(t) },
       systemPrompt: { section: (s) => { promptSection = s; } },
-      connection: { fetch: { register: () => {} } },
+      connection: {
+        fetch: {
+          // Mirror the DSH ConnectionFetchRoute contract: one object per path
+          // owning all its methods; duplicate paths throw (as in the host).
+          register: (route) => {
+            assert.equal(typeof route, 'object', 'route is an object');
+            assert.equal(typeof route.path, 'string', 'route.path');
+            assert.ok(Array.isArray(route.methods) && route.methods.length > 0, 'route.methods');
+            assert.ok(
+              route.methods.every((m) => m === 'GET' || m === 'HEAD' || m === 'POST'),
+              'methods are GET/HEAD/POST',
+            );
+            assert.ok(
+              route.requestBody === 'buffered' || route.requestBody === 'streaming',
+              'requestBody mode',
+            );
+            assert.equal(typeof route.fetch, 'function', 'route.fetch');
+            assert.ok(!registeredRoutes.has(route.path), `duplicate route path ${route.path}`);
+            registeredRoutes.set(route.path, route);
+            return async () => {};
+          },
+        },
+      },
+      // Fake workspaceRegistry: list() returns Workspace-shaped records.
+      get: (name) => (name === 'workspaceRegistry' ? { list: () => [{ id: 'ws-1', path: ws }] } : undefined),
       effect: () => {},
     });
+
+    assert.ok(registeredRoutes.has('/api/study/health'), 'health route');
+    assert.ok(registeredRoutes.has('/api/study/wrong-answers'), 'wrong-answers route');
+    assert.ok(registeredRoutes.has('/api/study/grade'), 'grade route');
+    assert.ok(registeredRoutes.has('/api/study/kb'), 'kb route');
+    assert.deepEqual(
+      [...registeredRoutes.get('/api/study/wrong-answers').methods].sort(),
+      ['GET', 'POST'],
+      'wrong-answers owns GET+POST in ONE route object',
+    );
+    assert.deepEqual(registeredRoutes.get('/api/study/grade').methods, ['POST'], 'grade owns POST');
 
     const tools = Object.fromEntries(registeredTools.map((t) => [t.name, t]));
     assert.ok(tools.study_teach, 'study_teach registered');
@@ -59,17 +101,32 @@ test('study mode end-to-end smoke', async () => {
     assert.ok(promptSection, 'system prompt section registered');
     assert.ok(promptSection.text().includes('study_kb'), 'prompt section mentions study tools');
 
-    // Run tool operations with cwd pinned to the temp workspace.
-    // (tool execute paths in index.js read process.cwd() for the workspace).
-    process.chdir(ws);
+    // Each tool's parameters must be a valid object-root JSON Schema.
+    for (const t of registeredTools) {
+      const p = t.parameters;
+      assert.equal(p.type, 'object', `${t.name}: parameters root is object`);
+      assert.equal(typeof p.properties, 'object', `${t.name}: parameters.properties`);
+      assert.ok(
+        p.required === undefined || (Array.isArray(p.required) && p.required.every((r) => typeof r === 'string')),
+        `${t.name}: required is an array of names`,
+      );
+      // No shorthand-map leftovers (property nodes must not carry boolean `required`).
+      for (const [, node] of Object.entries(p.properties)) {
+        assert.notEqual(node.required, true, `${t.name}: property nodes carry no boolean required`);
+      }
+    }
 
-    // -- 3. study_kb create + add ------------------------------------------
+    // -- 3. study_kb create + add (workspace resolved from the registry) ----
     const created = await tools.study_kb.execute({
       action: 'create',
       kb: '物理',
       description: '高中物理核心知识点',
     });
     assert.equal(created.ok, true, 'study_kb create succeeds');
+    assert.ok(
+      existsSync(path.join(ws, '.study', 'kb', 'kb_registry.json')),
+      'registry persisted under the RESOLVED workspace (not cwd)',
+    );
 
     const added = await tools.study_kb.execute({
       action: 'add',
@@ -81,13 +138,12 @@ test('study mode end-to-end smoke', async () => {
     });
     assert.equal(added.ok, true, 'study_kb add succeeds');
 
-    assert.ok(existsSync(path.join(ws, '.study', 'kb', 'kb_registry.json')), 'registry persisted');
     const rawDir = path.join(ws, '.study', 'kb', '物理', 'raw');
     assert.ok(existsSync(rawDir), 'raw dir created');
     assert.equal(readdirSync(rawDir).length, 1, 'one md file stored');
     assert.ok(existsSync(path.join(ws, '.study', 'kb', '物理', 'index.json')), 'index rebuilt on add');
 
-    // -- 4. study_kb search returns evidence -------------------------------
+    // -- 4. study_kb search returns evidence --------------------------------
     const searchRes = await tools.study_kb.execute({
       action: 'search',
       kb: '物理',
@@ -102,7 +158,7 @@ test('study mode end-to-end smoke', async () => {
     assert.equal(teach.ok, true);
     assert.ok(teach.evidence.length >= 1, 'study_teach returns KB evidence');
 
-    // -- 5. study_quiz confirms the config ---------------------------------
+    // -- 5. study_quiz confirms the config ----------------------------------
     const quiz = await tools.study_quiz.execute({
       topic: '电磁感应',
       count: 3,
@@ -112,9 +168,7 @@ test('study mode end-to-end smoke', async () => {
     assert.equal(quiz.ok, true);
     assert.deepEqual(quiz.params, { topic: '电磁感应', count: 3, difficulty: 'easy', kb: '物理' });
 
-    // -- 6. simulated grade route: wrong answers persist --------------------
-    // This mirrors exactly what POST /api/study/grade does after computing
-    // perQuestion: for each wrong item call addWrongAnswer, then saveLastGrade.
+    // -- 6. drive the REAL grade route handler with a Request ---------------
     const questions = [
       {
         id: 'q-001',
@@ -138,51 +192,27 @@ test('study mode end-to-end smoke', async () => {
         explanation: '感应电流的效果总是反抗引起它的磁通量变化。',
       },
     ];
-    // User got q-001 wrong, q-002 right... actually simulate: picks 0, 2, 0.
-    // q-001: picked 0 = correctIndex → correct. q-002: picked 2 → wrong.
-    // q-003: picked 0 → correct. Give a fuller spread: user picks 0, 2, 1.
+    // q-001 picked 0 → correct. q-002 picked 2 → wrong. q-003 picked 1 → wrong.
     const userAnswers = { 'q-001': 0, 'q-002': 2, 'q-003': 1 };
 
-    const perQuestion = [];
-    const wrongItems = [];
-    let score = 0;
-    for (const q of questions) {
-      const selected = userAnswers[q.id];
-      const isCorrect = selected === q.correctIndex;
-      if (isCorrect) score++;
-      // Same shape POST /api/study/grade persists per question.
-      perQuestion.push({
-        id: q.id,
-        stem: q.stem,
-        correct: isCorrect,
-        userAnswer: selected,
-        correctAnswer: q.options[q.correctIndex] || '',
-        explanation: q.explanation || '',
-      });
-      if (!isCorrect) {
-        wrongItems.push({
-          id: q.id,
-          topic: '电磁感应',
-          question: q.stem,
-          options: q.options.slice(0, 4),
-          correctIndex: q.correctIndex,
-          userAnswer: selected,
-          correctAnswer: q.options[q.correctIndex],
-          explanation: q.explanation,
-        });
-      }
-    }
-    assert.equal(score, 1, 'one of three answers is correct');
-    assert.equal(wrongItems.length, 2, 'two wrong answers to file');
+    const gradeRoute = registeredRoutes.get('/api/study/grade');
+    const gradeResponse = await gradeRoute.fetch(new Request('http://host/api/study/grade', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ questions, userAnswers }),
+    }));
+    assert.equal(gradeResponse.status, 200, 'grade route answered 200');
+    assert.match(gradeResponse.headers.get('content-type') || '', /application\/json/);
+    const gradeResult = await gradeResponse.json();
 
-    // The grade route writes every wrong item to the notebook.
-    for (const item of wrongItems) {
-      wa.addWrongAnswer(ws, item);
-    }
-    const gradeResult = { score: 1, total: 3, wrongCount: 2, perQuestion, wrongItems };
-    wa.saveLastGrade(ws, gradeResult);
+    assert.equal(gradeResult.score, 1, 'one of three answers is correct');
+    assert.equal(gradeResult.total, 3);
+    assert.equal(gradeResult.wrongCount, 2, 'two wrong answers to file');
+    assert.equal(gradeResult.perQuestion.length, 3);
+    assert.ok(gradeResult.perQuestion.every((p) => 'correct' in p && 'userAnswer' in p && 'correctAnswer' in p && 'explanation' in p));
+    assert.equal(gradeResult.wrongItems.length, 2);
 
-    // Wrong-answer store state.
+    // The grade route wrote every wrong item to the notebook.
     assert.ok(existsSync(path.join(ws, '.study', 'wrong-answers.json')), 'notebook persisted');
     let store = wa.readWrongAnswers(ws);
     assert.equal(store.version, 2);
@@ -194,31 +224,61 @@ test('study mode end-to-end smoke', async () => {
       assert.ok(new Date(item.dueAt).getTime() > Date.now() - 5000, 'dueAt ≈ now + 1 day');
     }
 
-    // -- 7. spaced repetition advancement -----------------------------------
+    // GET wrong-answers route returns the client contract shape.
+    const listResponse = await registeredRoutes.get('/api/study/wrong-answers').fetch(
+      new Request('http://host/api/study/wrong-answers'),
+    );
+    assert.equal(listResponse.status, 200);
+    const listBody = await listResponse.json();
+    assert.equal(listBody.workspace, ws, 'route reports the resolved workspace');
+    assert.equal(listBody.version, 2);
+    assert.equal(listBody.count, 2);
+    assert.equal(listBody.items.length, 2);
+
+    // Health route reports the study dir under the resolved workspace.
+    const healthBody = await (await registeredRoutes.get('/api/study/health').fetch(
+      new Request('http://host/api/study/health'),
+    )).json();
+    assert.equal(healthBody.writeable, true);
+    assert.equal(healthBody.ok, true);
+    assert.equal(healthBody.studyDir, path.join(ws, '.study'));
+
+    // -- 7. spaced repetition advancement (via the answer action route) -----
     const firstId = store.items[0].id;
+    const waRoute = registeredRoutes.get('/api/study/wrong-answers');
     const readItem = () => wa.readWrongAnswers(ws).items.find((it) => it.id === firstId);
 
-    let r = wa.gradedAnswer(ws, firstId, true);
+    const answerRoute = async (body) => (await waRoute.fetch(new Request('http://host/api/study/wrong-answers', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    }))).json();
+
+    // correctIndex of stored item; derive pick values from it.
+    const correctPick = readItem().correctIndex;
+    const wrongPick = correctPick === 0 ? 1 : 0;
+
+    let r = await answerRoute({ action: 'answer', id: firstId, answer: correctPick });
     assert.equal(r.intervalDays, 3, '1st correct: 1 → 3 days');
-    r = wa.gradedAnswer(ws, firstId, true);
+    r = await answerRoute({ action: 'answer', id: firstId, answer: correctPick });
     assert.equal(r.intervalDays, 7, '2nd correct: 3 → 7 days');
     assert.ok(
       new Date(readItem().dueAt).getTime() > Date.now() + 6 * DAY_MS,
       'dueAt pushed out by about a week',
     );
-    r = wa.gradedAnswer(ws, firstId, true);
+    r = await answerRoute({ action: 'answer', id: firstId, answer: correctPick });
     assert.equal(r.intervalDays, 21, '3rd correct: 7 → 21 days (last rung)');
     assert.equal(readItem().mastered, true, 'correct at 21 days auto-masters');
 
     // A wrong answer resets everything.
-    r = wa.gradedAnswer(ws, firstId, false);
+    r = await answerRoute({ action: 'answer', id: firstId, answer: wrongPick });
     assert.equal(r.intervalDays, 1, 'wrong answer resets the interval to 1');
     assert.equal(readItem().mastered, false, 'wrong answer clears mastery');
     assert.ok(new Date(readItem().dueAt).getTime() <= Date.now() + 5000, 'dueAt ≈ now');
 
-    // The other item can be marked mastered manually and pulled back via practice.
+    // The other item can be marked mastered manually via the route.
     const secondId = store.items[1].id;
-    wa.markMastered(ws, secondId);
+    await answerRoute({ action: 'mastered', id: secondId });
     assert.equal(wa.readWrongAnswers(ws).items.find((it) => it.id === secondId).mastered, true);
 
     // -- 8. study_review reads the real grade -------------------------------
@@ -242,6 +302,23 @@ test('study mode end-to-end smoke', async () => {
       ['物理'],
       'only the study KB exists on disk',
     );
+
+    // -- 10. no registry workspace → routes answer 503 ----------------------
+    const noWsRoutes = new Map();
+    host.apply({
+      tools: { register: () => {} },
+      systemPrompt: { section: () => {} },
+      connection: {
+        fetch: { register: (route) => { noWsRoutes.set(route.path, route); return async () => {}; } },
+      },
+      get: () => ({ list: () => [] }), // registry present but empty
+      effect: () => {},
+    });
+    const emptyResponse = await noWsRoutes.get('/api/study/wrong-answers').fetch(
+      new Request('http://host/api/study/wrong-answers'),
+    );
+    assert.equal(emptyResponse.status, 503, 'no workspace → 503');
+    assert.deepEqual(await emptyResponse.json(), { error: 'workspace-unavailable' });
   } finally {
     process.chdir(prevCwd);
     if (prevWorkspaceEnv === undefined) delete process.env.DSH_WORKSPACE;

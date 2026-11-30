@@ -1,72 +1,248 @@
+/**
+ * Client half of the Pure-JS Study Mode plugin for @local/deeptutor.
+ *
+ * ONE module loader artifact: the loader activates only the load() whose id
+ * equals the npm package name (@local/deeptutor), so everything — the two chat
+ * fences (deeptutor-dashboard, deeptutor-quiz), the three sidebar pages
+ * (错题本 / 知识库 / 温习), and the locale namespace (deeptutor-study) — is
+ * registered from this single plugin's apply(ctx).
+ *
+ * CSS is mounted as a React <style> element inside the rendered components
+ * (fence panels and sidebar page shells) via the shared GlobalStyle component,
+ * so it unmounts with them; the plugin does not depend on any style service.
+ *
+ * Sidebar pages follow the current slot contract: the sidebar.panellist
+ * occupant is an ICON component whose registration id addresses the main
+ * panel; the page body registers in the `main` slot under the SAME key.
+ */
 window.__ModuleLoader__.load({
   id: '@local/deeptutor',
   factory(require) {
     const React = require('react');
     const h = React.createElement;
 
-    // Locale labels: this deployment's user works in Chinese; English fallback.
-    let zh = false;
-    try { zh = /zh/i.test(navigator.language); } catch (e) { zh = false; }
-    const L = zh ? {
-      title: 'DeepTutor 学习面板', powered: 'AI 导师 · 建议结合对话使用',
-      mastery: '掌握度', statusLearning: '学习中', statusReview: '复习中', statusAssessment: '测验中',
-      gaps: '薄弱环节', plan: '学习计划', question: '随堂练习', flashcards: '知识卡片',
-      next: '下一步', sources: '引用来源',
-      submit: '提交答案', correct: '回答正确', wrong: '回答有误', pickFirst: '请先选择一个选项。',
-      done: '已完成', undone: '未完成',
-      priHigh: '高优先级', priMedium: '中优先级', priLow: '低优先级',
-      empty: '本面板暂无练习内容。',
-      flipHint: '点击卡片翻面', again: '换一批',
-      // Study-mode extensions (quiz fence + sidebar pages); mirrors locale/zh.json study.*.
-      quizTitle: '随堂测验', quizSubmit: '提交答案', quizSubmitting: '提交中…',
-      quizScore: '得分', quizGraded: '已判分', quizCorrect: '答对', quizWrong: '答错',
-      quizWrongCount: '收录错题', quizPending: '请完成所有题目后再提交。',
-      wrongbookTitle: '错题本', wrongbookDueToday: '今日复习', wrongbookMastered: '已掌握',
-      wrongbookTotal: '全部', wrongbookMasteredBtn: '已掌握', wrongbookPracticeBtn: '再练一次',
-      wrongbookAnswered: '你的答案', wrongbookCorrectAnswer: '正确答案',
-      wrongbookDueBadge: '已到期', wrongbookRedoSubmit: '提交答案',
-      kbTitle: '知识库管理', kbDocCount: '文档数', kbUpdated: '更新时间', kbDefault: '默认',
-      kbNewKb: '新建知识库', kbName: '名称', kbDesc: '描述', kbCreate: '创建', kbDelete: '删除',
-      kbAddDoc: '添加文档', kbSearch: '搜索', kbConfirmDelete: '确定要删除知识库「%s」吗？此操作不可恢复。',
-      kbError: '操作失败：%s', kbAddTitle: '文档标题',
-      reviewTitle: '开始温习', reviewSelectKb: '选择知识库', reviewOverview: '概览',
-      reviewDocs: '文档数', reviewLastUpdated: '最后更新', reviewStart: '开始温习',
-      reviewPrefill: '帮我温习 %s', reviewFallbackHint: '也可手动粘贴到对话框发送。',
-    } : {
-      title: 'DeepTutor panel', powered: 'AI tutor · best used alongside the chat',
-      mastery: 'Mastery', statusLearning: 'Learning', statusReview: 'Review', statusAssessment: 'Assessment',
-      gaps: 'Knowledge gaps', plan: 'Study plan', question: 'Practice question', flashcards: 'Flashcards',
-      next: 'Next steps', sources: 'Sources',
-      submit: 'Submit answer', correct: 'Correct', wrong: 'Not quite', pickFirst: 'Select an option first.',
-      done: 'Completed', undone: 'Not completed',
-      priHigh: 'High priority', priMedium: 'Medium priority', priLow: 'Low priority',
-      empty: 'No practice content in this dashboard.',
-      flipHint: 'Click a card to flip', again: 'Shuffle',
-      // Study-mode extensions (quiz fence + sidebar pages); mirrors locale/en.json study.*.
-      quizTitle: 'Quiz', quizSubmit: 'Submit answers', quizSubmitting: 'Submitting…',
-      quizScore: 'Score', quizGraded: 'Graded', quizCorrect: 'Correct', quizWrong: 'Wrong',
-      quizWrongCount: 'wrong items recorded', quizPending: 'Please answer all questions before submitting.',
-      wrongbookTitle: 'Wrong Answers', wrongbookDueToday: 'Due today', wrongbookMastered: 'Mastered',
-      wrongbookTotal: 'Total', wrongbookMasteredBtn: 'Mastered', wrongbookPracticeBtn: 'Practice again',
-      wrongbookAnswered: 'Your answer', wrongbookCorrectAnswer: 'Correct answer',
-      wrongbookDueBadge: 'Due', wrongbookRedoSubmit: 'Submit answer',
-      kbTitle: 'Knowledge Base', kbDocCount: 'Documents', kbUpdated: 'Updated', kbDefault: 'Default',
-      kbNewKb: 'New knowledge base', kbName: 'Name', kbDesc: 'Description', kbCreate: 'Create', kbDelete: 'Delete',
-      kbAddDoc: 'Add document', kbSearch: 'Search', kbConfirmDelete: 'Are you sure you want to delete "%s"? This cannot be undone.',
-      kbError: 'Operation failed: %s', kbAddTitle: 'Document title',
-      reviewTitle: 'Review', reviewSelectKb: 'Select knowledge base', reviewOverview: 'Overview',
-      reviewDocs: 'Documents', reviewLastUpdated: 'Last updated', reviewStart: 'Start review',
-      reviewPrefill: 'Help me review %s', reviewFallbackHint: 'You can also paste this into the chat manually.',
+    const NS = 'deeptutor-study';
+
+    // ------------------------------------------------------------------
+    // Locale dictionaries (flat keys; registered under NS and bound via
+    // ctx.locale.bind). The inline L object below is the immediate
+    // browser-language fallback; registered/bound values override it.
+    // ------------------------------------------------------------------
+    const zhDict = {
+      'panelLabel.wrongbook': '错题本',
+      'panelLabel.knowledge': '知识库',
+      'panelLabel.review': '温习',
+      'study.title': 'DeepTutor 学习面板',
+      'study.powered': 'AI 导师 · 建议结合对话使用',
+      'study.mastery': '掌握度',
+      'study.statusLearning': '学习中',
+      'study.statusReview': '复习中',
+      'study.statusAssessment': '测验中',
+      'study.gaps': '薄弱环节',
+      'study.plan': '学习计划',
+      'study.question': '随堂练习',
+      'study.flashcards': '知识卡片',
+      'study.next': '下一步',
+      'study.sources': '引用来源',
+      'study.submit': '提交答案',
+      'study.correct': '回答正确',
+      'study.wrong': '回答有误',
+      'study.pickFirst': '请先选择一个选项。',
+      'study.done': '已完成',
+      'study.undone': '未完成',
+      'study.priHigh': '高优先级',
+      'study.priMedium': '中优先级',
+      'study.priLow': '低优先级',
+      'study.empty': '本面板暂无练习内容。',
+      'study.flipHint': '点击卡片翻面',
+      'study.again': '换一批',
+      'study.quizTitle': '随堂测验',
+      'study.quizSubmit': '提交答案',
+      'study.quizSubmitting': '提交中…',
+      'study.quizScore': '得分',
+      'study.quizOf': '共',
+      'study.quizCorrect': '答对',
+      'study.quizWrong': '答错',
+      'study.quizGraded': '已判分',
+      'study.quizWrongCount': '收录错题',
+      'study.quizPending': '请完成所有题目后再提交。',
+      'study.wrongbookTitle': '错题本',
+      'study.wrongbookSub': '间隔复习 · 答错回 1 天，答对拉长间隔',
+      'study.wrongbookDueToday': '今日复习',
+      'study.wrongbookMastered': '已掌握',
+      'study.wrongbookTotal': '全部',
+      'study.wrongbookTopic': '知识点',
+      'study.wrongbookMasteredBtn': '已掌握',
+      'study.wrongbookPracticeBtn': '再练一次',
+      'study.wrongbookAnswered': '你的答案',
+      'study.wrongbookCorrectAnswer': '正确答案',
+      'study.wrongbookDueBadge': '已到期',
+      'study.wrongbookNewBadge': '新加入',
+      'study.wrongbookRedoMode': '重做模式',
+      'study.wrongbookRedoSubmit': '提交答案',
+      'study.wrongbookEmpty': '本面板暂无练习内容。',
+      'study.wrongbookUndefined': '未分组',
+      'study.kbTitle': '知识库管理',
+      'study.kbSub': '模型写入 + 粘贴导入 · BM25 在线检索',
+      'study.kbDocCount': '文档数',
+      'study.kbUpdated': '更新时间',
+      'study.kbDefault': '默认',
+      'study.kbNewKb': '新建知识库',
+      'study.kbName': '名称',
+      'study.kbDesc': '描述',
+      'study.kbCreate': '创建',
+      'study.kbDelete': '删除',
+      'study.kbAddDoc': '添加文档',
+      'study.kbAddTitle': '文档标题',
+      'study.kbContent': '内容（Markdown）',
+      'study.kbAdd': '添加',
+      'study.kbSearch': '搜索',
+      'study.kbSearchPh': '输入关键词检索本库…',
+      'study.kbPreview': '预览',
+      'study.kbDocsTitle': '文档列表',
+      'study.kbConfirmDelete': '确定要删除知识库「%s」吗？此操作不可恢复。',
+      'study.kbCreated': '知识库「%s」创建成功',
+      'study.kbDeleted': '知识库「%s」已删除',
+      'study.kbError': '操作失败：%s',
+      'study.reviewTitle': '开始温习',
+      'study.reviewSub': '选库 → 概览 → 发到对话由 AI 讲解出题',
+      'study.reviewSelectKb': '选择知识库',
+      'study.reviewOverview': '概览',
+      'study.reviewDocs': '文档数',
+      'study.reviewLastUpdated': '最后更新',
+      'study.reviewStart': '开始温习',
+      'study.reviewPrefill': '帮我温习 %s',
+      'study.reviewCopied': '已复制到剪贴板：',
+      'study.reviewStartHint': '已为你预填对话输入「%s」，回车即可发送。',
+      'study.reviewFallbackHint': '也可手动粘贴到对话框发送。',
+      'study.reload': '刷新',
+      'study.loading': '加载中…',
+      'study.none': '暂无',
+      'study.close': '关闭',
+    };
+    const enDict = {
+      'panelLabel.wrongbook': 'Wrong Answers',
+      'panelLabel.knowledge': 'Knowledge Base',
+      'panelLabel.review': 'Review',
+      'study.title': 'DeepTutor panel',
+      'study.powered': 'AI tutor · best used alongside the chat',
+      'study.mastery': 'Mastery',
+      'study.statusLearning': 'Learning',
+      'study.statusReview': 'Review',
+      'study.statusAssessment': 'Assessment',
+      'study.gaps': 'Knowledge gaps',
+      'study.plan': 'Study plan',
+      'study.question': 'Practice question',
+      'study.flashcards': 'Flashcards',
+      'study.next': 'Next steps',
+      'study.sources': 'Sources',
+      'study.submit': 'Submit answer',
+      'study.correct': 'Correct',
+      'study.wrong': 'Not quite',
+      'study.pickFirst': 'Select an option first.',
+      'study.done': 'Completed',
+      'study.undone': 'Not completed',
+      'study.priHigh': 'High priority',
+      'study.priMedium': 'Medium priority',
+      'study.priLow': 'Low priority',
+      'study.empty': 'No practice content in this dashboard.',
+      'study.flipHint': 'Click a card to flip',
+      'study.again': 'Shuffle',
+      'study.quizTitle': 'Quiz',
+      'study.quizSubmit': 'Submit answers',
+      'study.quizSubmitting': 'Submitting…',
+      'study.quizScore': 'Score',
+      'study.quizOf': 'of',
+      'study.quizCorrect': 'Correct',
+      'study.quizWrong': 'Wrong',
+      'study.quizGraded': 'Graded',
+      'study.quizWrongCount': 'wrong items recorded',
+      'study.quizPending': 'Please answer all questions before submitting.',
+      'study.wrongbookTitle': 'Wrong Answers',
+      'study.wrongbookSub': 'Spaced repetition · 1 day on wrong, longer on correct',
+      'study.wrongbookDueToday': 'Due today',
+      'study.wrongbookMastered': 'Mastered',
+      'study.wrongbookTotal': 'Total',
+      'study.wrongbookTopic': 'Topic',
+      'study.wrongbookMasteredBtn': 'Mastered',
+      'study.wrongbookPracticeBtn': 'Practice again',
+      'study.wrongbookAnswered': 'Your answer',
+      'study.wrongbookCorrectAnswer': 'Correct answer',
+      'study.wrongbookDueBadge': 'Due',
+      'study.wrongbookNewBadge': 'New',
+      'study.wrongbookRedoMode': 'Redo mode',
+      'study.wrongbookRedoSubmit': 'Submit answer',
+      'study.wrongbookEmpty': 'No practice content in this panel.',
+      'study.wrongbookUndefined': 'Ungrouped',
+      'study.kbTitle': 'Knowledge Base',
+      'study.kbSub': 'Model writes + paste import · BM25 online search',
+      'study.kbDocCount': 'Documents',
+      'study.kbUpdated': 'Updated',
+      'study.kbDefault': 'Default',
+      'study.kbNewKb': 'New knowledge base',
+      'study.kbName': 'Name',
+      'study.kbDesc': 'Description',
+      'study.kbCreate': 'Create',
+      'study.kbDelete': 'Delete',
+      'study.kbAddDoc': 'Add document',
+      'study.kbAddTitle': 'Document title',
+      'study.kbContent': 'Content (Markdown)',
+      'study.kbAdd': 'Add',
+      'study.kbSearch': 'Search',
+      'study.kbSearchPh': 'Type keywords to search this KB…',
+      'study.kbPreview': 'Preview',
+      'study.kbDocsTitle': 'Documents',
+      'study.kbConfirmDelete': 'Are you sure you want to delete "%s"? This cannot be undone.',
+      'study.kbCreated': 'Knowledge base "%s" created.',
+      'study.kbDeleted': 'Knowledge base "%s" deleted.',
+      'study.kbError': 'Operation failed: %s',
+      'study.reviewTitle': 'Review',
+      'study.reviewSub': 'Pick a KB → overview → the AI explains and quizzes in chat',
+      'study.reviewSelectKb': 'Select knowledge base',
+      'study.reviewOverview': 'Overview',
+      'study.reviewDocs': 'Documents',
+      'study.reviewLastUpdated': 'Last updated',
+      'study.reviewStart': 'Start review',
+      'study.reviewPrefill': 'Help me review %s',
+      'study.reviewCopied': 'Copied to clipboard:',
+      'study.reviewStartHint': 'The chat input is pre-filled with "%s". Press Enter to send.',
+      'study.reviewFallbackHint': 'You can also paste this into the chat manually.',
+      'study.reload': 'Reload',
+      'study.loading': 'Loading…',
+      'study.none': 'None',
+      'study.close': 'Close',
     };
 
-    function parseDashboard(code) {
-      try {
-        const value = JSON.parse(code);
-        if (value === null || typeof value !== 'object' || Array.isArray(value)) return null;
-        return value;
-      } catch (e) { return null; }
+    // Immediate inline fallback (browser-language guess). The registered
+    // namespace + bind below override entries when the locale service answers.
+    let zh = false;
+    try { zh = /zh/i.test(navigator.language); } catch (e) { zh = false; }
+    const dicts = zh ? zhDict : enDict;
+    // L uses short keys (title, quizTitle, ...) mapped from the flat dict.
+    const L = {};
+    for (const key of Object.keys(dicts)) {
+      if (key.indexOf('study.') === 0) L[key.slice(6)] = dicts[key];
     }
-    function clamp(v) { const n = Number(v); return Number.isFinite(n) ? Math.max(0, Math.min(100, n)) : null; }
+    let boundT = null;
+    function bindLocale(locale) {
+      if (!locale || typeof locale.bind !== 'function') return;
+      try {
+        const t = locale.bind(NS);
+        if (typeof t === 'function') {
+          boundT = t;
+          for (const key of Object.keys(dicts)) {
+            const flat = key.indexOf('study.') === 0 ? key.slice(6) : null;
+            if (!flat) continue;
+            const value = t(key);
+            if (typeof value === 'string' && value !== key) L[flat] = value;
+          }
+        }
+      } catch (e) { /* keep inline fallback */ }
+    }
+
+    // ------------------------------------------------------------------
+    // Small shared helpers
+    // ------------------------------------------------------------------
     function isStr(v) { return typeof v === 'string' && v.length > 0; }
     function isArr(v) { return Array.isArray(v) && v.length > 0; }
     // '%s' placeholder substitution for localized messages.
@@ -80,8 +256,78 @@ window.__ModuleLoader__.load({
     function defineProperty(key, value) {
       const o = {}; o[key] = value; return o;
     }
+    function clamp(v) { const n = Number(v); return Number.isFinite(n) ? Math.max(0, Math.min(100, n)) : null; }
+    // ISO date -> short local string; '' for empty input.
+    function shortDate(iso) {
+      if (!isStr(iso)) return '';
+      const d = new Date(iso);
+      if (isNaN(d.getTime())) return '';
+      return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+    }
 
-    // ---- Small atoms --------------------------------------------------------
+    // Same-origin JSON fetch with an optional JSON body; returns parsed body or throws.
+    function api(method, path, body) {
+      return fetch(path, {
+        method: method,
+        credentials: 'same-origin',
+        headers: body !== undefined ? { 'Content-Type': 'application/json' } : undefined,
+        body: body !== undefined ? JSON.stringify(body) : undefined,
+      }).then(function (res) {
+        return res.json().then(function (data) {
+          if (!res.ok) {
+            const message = data && data.message ? data.message : 'HTTP ' + res.status;
+            throw new Error(message);
+          }
+          return data;
+        });
+      });
+    }
+    function apiGet(path) { return api('GET', path); }
+    function apiPost(path, body) { return api('POST', path, body); }
+
+    function parseKbList(body) {
+      const list = body && Array.isArray(body.knowledgeBases) ? body.knowledgeBases : [];
+      return list.filter(function (k) { return k && isStr(k.name); });
+    }
+    // ------------------------------------------------------------------
+    // Fence payload parsing
+    // ------------------------------------------------------------------
+    function parseDashboard(code) {
+      try {
+        const value = JSON.parse(code);
+        if (value === null || typeof value !== 'object' || Array.isArray(value)) return null;
+        return value;
+      } catch (e) { return null; }
+    }
+    // Quiz payload shape (from the agent via study_quiz prompt contract):
+    //   { topic: string, questions: [{id, stem, options[4], correctIndex, explanation}] }
+    // Correct answers and explanations stay hidden until the user submits; the
+    // submit POSTs {questions, userAnswers} to /api/study/grade, which grades,
+    // persists wrong items into the wrong-answer notebook, and returns per-
+    // question verdicts. Grading is server-side — the client never reveals or
+    // compares answers itself.
+    function parseQuiz(code) {
+      try {
+        const value = JSON.parse(code);
+        if (value === null || typeof value !== 'object' || Array.isArray(value)) return null;
+        const qs = Array.isArray(value.questions) ? value.questions : [];
+        const valid = qs.filter(function (q) {
+          return q && isStr(q.id) && isStr(q.stem) && isArr(q.options);
+        });
+        if (valid.length === 0) return null;
+        // rawQuestions is submitted to /api/study/grade verbatim; `questions`
+        // (validated subset) is what gets rendered.
+        return {
+          topic: isStr(value.topic) ? value.topic : '',
+          questions: valid,
+          rawQuestions: qs,
+        };
+      } catch (e) { return null; }
+    }
+
+    // ------------------------------------------------------------------
+    // Dashboard atoms
+    // ------------------------------------------------------------------
     function PriDot(priority) {
       const map = { high: ['error', L.priHigh], medium: ['warn', L.priMedium], low: ['idle', L.priLow] };
       const kind = map[String(priority === undefined || priority === null ? '' : priority).toLowerCase()] || map.low;
@@ -228,7 +474,6 @@ window.__ModuleLoader__.load({
           typeof count === 'number' ? h('span', { className: 'dt-sec-count' }, String(count)) : null),
         body);
     }
-
     // ---- Main dashboard ------------------------------------------------------
     function Dashboard(data) {
       const mastery = clamp(data.mastery);
@@ -245,6 +490,7 @@ window.__ModuleLoader__.load({
       const widgetCount = gaps.length + plan.length + next.length + sources.length + cards.length + (q ? 1 : 0);
 
       return h('div', { className: 'dt-panel' },
+        h(GlobalStyle),
         h('header', { className: 'dt-head' },
           h('div', { className: 'dt-head-mark', 'aria-hidden': true },
             h('svg', { viewBox: '0 0 64 64', width: 20, height: 20 },
@@ -291,33 +537,9 @@ window.__ModuleLoader__.load({
             })), sources.length) : null));
     }
 
-    // ---- Quiz renderer (deeptutor-quiz fence) ---------------------------------
-    // Payload shape (from the agent via study_quiz prompt contract):
-    //   { topic: string, questions: [{id, stem, options[4], correctIndex, explanation}] }
-    // Correct answers and explanations stay hidden until the user submits; the
-    // submit POSTs {questions, userAnswers} to /api/study/grade, which grades,
-    // persists wrong items into the wrong-answer notebook, and returns per-
-    // question verdicts. Grading is server-side — the client never reveals or
-    // compares answers itself.
-    function parseQuiz(code) {
-      try {
-        const value = JSON.parse(code);
-        if (value === null || typeof value !== 'object' || Array.isArray(value)) return null;
-        const qs = Array.isArray(value.questions) ? value.questions : [];
-        const valid = qs.filter(function (q) {
-          return q && isStr(q.id) && isStr(q.stem) && isArr(q.options);
-        });
-        if (valid.length === 0) return null;
-        // rawQuestions is submitted to /api/study/grade verbatim; `questions`
-        // (validated subset) is what gets rendered.
-        return {
-          topic: isStr(value.topic) ? value.topic : '',
-          questions: valid,
-          rawQuestions: qs,
-        };
-      } catch (e) { return null; }
-    }
-
+    // ------------------------------------------------------------------
+    // Quiz fence
+    // ------------------------------------------------------------------
     function QuizOptionRow(question, index, optionText, disabled, picked, onPick, stateClass) {
       return h('li', { key: index, className: 'dt-opt-row' + (stateClass ? ' ' + stateClass : '') },
         h('label', { className: 'dt-opt' + (picked ? ' dt-opt-picked' : '') },
@@ -415,6 +637,7 @@ window.__ModuleLoader__.load({
         : 0;
 
       return h('div', { className: 'dt-panel' },
+        h(GlobalStyle),
         h('header', { className: 'dt-head' },
           h('div', { className: 'dt-head-mark', 'aria-hidden': true },
             h('svg', { viewBox: '0 0 64 64', width: 20, height: 20 },
@@ -449,8 +672,9 @@ window.__ModuleLoader__.load({
               : null)));
     }
 
-    // Quiz fence wrapper: same hoc contract as the dashboard fence. Renders
-    // children while streaming or when the payload is not a valid quiz.
+    // Quiz fence wrapper: language-keyed HOC around one ```deeptutor-quiz fence.
+    // Renders children (the plain code block) while streaming or when the
+    // payload is not a valid quiz.
     function DeepTutorQuizFence(props) {
       const data = React.useMemo(function () {
         return (props.lang === 'deeptutor-quiz' && !props.streaming && typeof props.code === 'string')
@@ -461,10 +685,7 @@ window.__ModuleLoader__.load({
       return h(QuizPanel, data);
     }
 
-    // ---- Fence layer ---------------------------------------------------------
-    // Language-keyed wrapper around one ```deeptutor-dashboard fence in the Chat
-    // flow (slot 'conversation.chat.markdown.fence'; hoc kind: children is the
-    // plain code block). While streaming or on invalid JSON, render children.
+    // Dashboard fence wrapper: same HOC contract for ```deeptutor-dashboard.
     function DeepTutorFence(props) {
       const data = React.useMemo(function () {
         return (props.lang === 'deeptutor-dashboard' && !props.streaming && typeof props.code === 'string')
@@ -474,8 +695,11 @@ window.__ModuleLoader__.load({
       if (!data) return props.children;
       return h(Dashboard, data);
     }
-
-    // Static, theme-token stylesheet for the panel (inherited theme; light+dark).
+    // ------------------------------------------------------------------
+    // Styles: one theme-token stylesheet mounted as a React <style> by the
+    // rendered components themselves (GlobalStyle). No style service needed;
+    // React removes the element when every host component unmounts.
+    // ------------------------------------------------------------------
     const STYLES = [
       '.dt-panel{--dt-card:var(--dsw-alias-bg-layer-2);--dt-line:var(--dsw-alias-border-l1);',
       'margin:8px 0;border:1px solid var(--dt-line);border-radius:12px;overflow:hidden;background:var(--dsw-alias-bg-layer-1);',
@@ -568,7 +792,6 @@ window.__ModuleLoader__.load({
       '.dt-quiz-expl{margin:0;font-size:11.5px;color:var(--dsw-alias-label-secondary);border-top:1px dashed var(--dt-line);padding-top:6px;overflow-wrap:anywhere;}',
       '.dt-quiz-foot{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:2px;}',
       '.dt-quiz-score{font-size:12px;font-weight:600;overflow-wrap:anywhere;}',
-      '.dt-opt-state-correct{border-color:var(--dsw-alias-state-success-primary);}',
       '.dt-opt-state-correct .dt-opt{border-color:var(--dsw-alias-state-success-primary);',
       'background:color-mix(in srgb,var(--dsw-alias-state-success-primary) 8%,transparent);}',
       '.dt-opt-state-wrong .dt-opt{border-color:var(--dsw-alias-state-error-primary);',
@@ -579,292 +802,77 @@ window.__ModuleLoader__.load({
       'border:1px solid var(--dt-line);color:var(--dsw-alias-label-secondary);white-space:nowrap;}',
       '.dt-badge-ok{border-color:var(--dsw-alias-state-success-primary);color:var(--dsw-alias-state-success-primary);}',
       '.dt-badge-brand{border-color:var(--dsw-alias-brand-primary);color:var(--dsw-alias-brand-primary);}',
+      '.dt-badge-due{border-color:var(--dsw-alias-state-warn-primary);color:var(--dsw-alias-state-warn-primary);}',
+      // ---- Study mode: sidebar pages -------------------------------------------
+      '.dt-sb{--dt-card:var(--dsw-alias-bg-layer-2);--dt-line:var(--dsw-alias-border-l1);',
+      'display:flex;flex-direction:column;gap:12px;height:100%;min-height:0;padding:16px 20px 20px;overflow:auto;box-sizing:border-box;',
+      'color:var(--dsw-alias-label-primary);font-size:13px;line-height:1.45;}',
+      '.dt-sb-head{display:flex;align-items:center;gap:12px;flex:none;}',
+      '.dt-sb-mark{width:36px;height:36px;border-radius:10px;display:flex;align-items:center;justify-content:center;',
+      'background:var(--dsw-alias-brand-primary);color:var(--dsw-alias-bg-base);flex:none;}',
+      '.dt-sb-mark svg{width:20px;height:20px;fill:currentColor;}',
+      '.dt-sb-text{min-width:0;}',
+      '.dt-sb-title{margin:0;font-size:15px;font-weight:600;overflow-wrap:anywhere;}',
+      '.dt-sb-sub{margin:0;font-size:11.5px;color:var(--dsw-alias-label-secondary);overflow-wrap:anywhere;}',
+      '.dt-sb-body{display:flex;flex-direction:column;gap:12px;min-height:0;}',
+      '.dt-sb-note{margin:0;font-size:11.5px;color:var(--dsw-alias-label-secondary);overflow-wrap:anywhere;}',
+      '.dt-sb-error{margin:0;font-size:11.5px;color:var(--dsw-alias-state-error-primary);overflow-wrap:anywhere;}',
+      '.dt-stats{display:flex;gap:10px;flex-wrap:wrap;}',
+      '.dt-stat{flex:1 1 100px;min-width:90px;padding:10px 12px;border:1px solid var(--dt-line);border-radius:10px;background:var(--dt-card);}',
+      '.dt-stat-num{font-size:20px;font-weight:600;color:var(--dsw-alias-label-primary);}',
+      '.dt-stat-num-due{color:var(--dsw-alias-state-warn-primary);}',
+      '.dt-stat-num-ok{color:var(--dsw-alias-state-success-primary);}',
+      '.dt-stat-label{font-size:11px;color:var(--dsw-alias-label-secondary);}',
+      '.dt-group{display:flex;flex-direction:column;gap:10px;}',
+      '.dt-group-title{margin:4px 0 0;font-size:11.5px;font-weight:600;color:var(--dsw-alias-label-secondary);overflow-wrap:anywhere;}',
+      '.dt-wa{border:1px solid var(--dt-line);border-radius:10px;background:var(--dt-card);padding:10px 12px;display:flex;flex-direction:column;gap:8px;}',
+      '.dt-wa-top{display:flex;align-items:center;gap:6px;flex-wrap:wrap;}',
+      '.dt-wa-q{margin:0;font-size:12.5px;font-weight:500;overflow-wrap:anywhere;}',
+      '.dt-wa-ans{margin:0;font-size:11.5px;color:var(--dsw-alias-label-secondary);overflow-wrap:anywhere;}',
+      '.dt-wa-actions{display:flex;gap:8px;flex-wrap:wrap;}',
+      '.dt-verdict{margin:0;font-size:11.5px;font-weight:600;}',
+      '.dt-verdict-ok{color:var(--dsw-alias-state-success-primary);}',
+      '.dt-verdict-no{color:var(--dsw-alias-state-error-primary);}',
+      '.dt-sec2{border:1px solid var(--dt-line);border-radius:10px;background:var(--dt-card);overflow:hidden;}',
+      '.dt-sec2-head{display:flex;align-items:center;gap:8px;padding:8px 12px;border-bottom:1px solid var(--dt-line);}',
+      '.dt-sec2-body{padding:10px 12px 12px;display:flex;flex-direction:column;gap:10px;}',
+      '.dt-sub-title{margin:0;font-size:12px;font-weight:600;}',
+      '.dt-kb-row{display:flex;align-items:center;gap:10px;padding:8px 12px;}',
+      '.dt-kb-name{font-size:12.5px;font-weight:600;overflow-wrap:anywhere;}',
+      '.dt-kb-desc{font-size:11px;color:var(--dsw-alias-label-secondary);margin-left:8px;overflow-wrap:anywhere;}',
+      '.dt-kb-meta{display:flex;align-items:center;gap:6px;margin-left:auto;flex:none;}',
+      '.dt-field{display:flex;flex-direction:column;gap:6px;}',
+      '.dt-row{display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;}',
+      '.dt-label{font-size:11px;color:var(--dsw-alias-label-secondary);}',
+      '.dt-input,.dt-textarea,.dt-sel{width:100%;box-sizing:border-box;padding:6px 9px;border:1px solid var(--dt-line);border-radius:8px;',
+      'background:var(--dsw-alias-bg-layer-1);color:inherit;font:inherit;font-size:12px;}',
+      '.dt-textarea{min-height:90px;resize:vertical;font-family:ui-monospace,monospace;}',
+      '.dt-file{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;text-align:left;',
+      'padding:6px 9px;border:1px solid var(--dt-line);border-radius:8px;background:var(--dsw-alias-bg-layer-1);',
+      'color:inherit;font:inherit;font-size:12px;cursor:pointer;overflow-wrap:anywhere;}',
+      '.dt-file:hover{border-color:var(--dsw-alias-brand-primary);}',
+      '.dt-pre{margin:0;padding:10px 12px;border:1px solid var(--dt-line);border-radius:10px;background:var(--dsw-alias-bg-base);',
+      'font-family:ui-monospace,monospace;font-size:11.5px;white-space:pre-wrap;overflow-wrap:anywhere;max-height:340px;overflow:auto;}',
+      '.dt-search-hit{padding:7px 9px;border:1px solid var(--dt-line);border-radius:8px;background:var(--dsw-alias-bg-layer-1);}',
+      '.dt-search-hit-file{font-size:11px;font-weight:600;color:var(--dsw-alias-brand-primary);overflow-wrap:anywhere;}',
+      '.dt-search-hit-text{margin:3px 0 0;font-size:11.5px;color:var(--dsw-alias-label-secondary);overflow-wrap:anywhere;}',
+      '.dt-review-card{display:flex;flex-direction:column;gap:8px;padding:12px;border:1px solid var(--dt-line);border-radius:10px;background:var(--dt-card);}',
+      '.dt-review-stat{display:flex;align-items:baseline;gap:8px;}',
     ].join('');
 
-    return {
-      inject: ['slots', 'styles'],
-      apply(ctx) {
-        ctx.effect(() => {
-          const disposeStyles = ctx.styles.insert(STYLES);
-          const disposeFence = ctx.slots.inject('conversation.chat.markdown.fence', () => ctx.slots.register(
-            {
-              name: 'conversation.chat.markdown.fence',
-              key: 'deeptutor-dashboard',
-              id: '@local/deeptutor/panel',
-              order: 100,
-            },
-            DeepTutorFence,
-          ));
-          const disposeQuizFence = ctx.slots.inject('conversation.chat.markdown.fence', () => ctx.slots.register(
-            {
-              name: 'conversation.chat.markdown.fence',
-              key: 'deeptutor-quiz',
-              id: '@local/deeptutor/quiz',
-              order: 101,
-            },
-            DeepTutorQuizFence,
-          ));
-          return function dispose() {
-            disposeFence();
-            disposeQuizFence();
-            disposeStyles();
-          };
-        }, 'deeptutor: fence layer + styles');
-      },
-    };
-  },
-});
-
-// ============================================================================
-// Locale registration (study.* namespace)
-// ============================================================================
-
-window.__ModuleLoader__.load({
-  id: '@local/deeptutor/locale',
-  factory(require) {
-    const zhMessages = {
-      study: {
-        quizTitle: '随堂测验',
-        quizSubmit: '提交答案',
-        quizSubmitting: '提交中…',
-        quizScore: '得分',
-        quizOf: '共',
-        quizCorrect: '答对',
-        quizWrong: '答错',
-        quizGraded: '已判分',
-        quizWrongCount: '收录错题',
-        quizPending: '请完成所有题目后再提交。',
-        wrongbookTitle: '错题本',
-        wrongbookDueToday: '今日复习',
-        wrongbookMastered: '已掌握',
-        wrongbookTotal: '全部',
-        wrongbookTopic: '知识点',
-        wrongbookMasteredBtn: '已掌握',
-        wrongbookPracticeBtn: '再练一次',
-        wrongbookAnswered: '你的答案',
-        wrongbookCorrectAnswer: '正确答案',
-        wrongbookDueBadge: '已到期',
-        wrongbookNewBadge: '新加入',
-        wrongbookRedoMode: '重做模式',
-        wrongbookRedoSubmit: '提交答案',
-        wrongbookEmpty: '本面板暂无练习内容。',
-        kbTitle: '知识库管理',
-        kbDocCount: '文档数',
-        kbUpdated: '更新时间',
-        kbDefault: '默认',
-        kbNewKb: '新建知识库',
-        kbName: '名称',
-        kbDesc: '描述',
-        kbCreate: '创建',
-        kbDelete: '删除',
-        kbAddDoc: '添加文档',
-        kbSearch: '搜索',
-        kbPreview: '预览',
-        kbConfirmDelete: '确定要删除知识库「%s」吗？此操作不可恢复。',
-        kbCreated: '知识库「%s」创建成功',
-        kbDeleted: '知识库「%s」已删除',
-        kbError: '操作失败：%s',
-        reviewTitle: '开始温习',
-        reviewSelectKb: '选择知识库',
-        reviewOverview: '概览',
-        reviewDocs: '文档数',
-        reviewLastUpdated: '最后更新',
-        reviewStart: '开始温习',
-        reviewPrefill: '帮我温习 %s',
-        reviewCopied: '已复制到剪贴板：',
-        reviewFallbackHint: '也可手动粘贴到对话框发送。',
-      },
-    };
-    const enMessages = {
-      study: {
-        quizTitle: 'Quiz',
-        quizSubmit: 'Submit answers',
-        quizSubmitting: 'Submitting…',
-        quizScore: 'Score',
-        quizOf: 'of',
-        quizCorrect: 'Correct',
-        quizWrong: 'Wrong',
-        quizGraded: 'Graded',
-        quizWrongCount: 'wrong items recorded',
-        wrongbookTitle: 'Wrong Answers',
-        wrongbookDueToday: 'Due today',
-        wrongbookMastered: 'Mastered',
-        wrongbookTotal: 'Total',
-        wrongbookTopic: 'Topic',
-        wrongbookMasteredBtn: 'Mastered',
-        wrongbookPracticeBtn: 'Practice again',
-        wrongbookAnswered: 'Your answer',
-        wrongbookCorrectAnswer: 'Correct answer',
-        wrongbookDueBadge: 'Due',
-        wrongbookNewBadge: 'New',
-        wrongbookRedoMode: 'Redo mode',
-        wrongbookRedoSubmit: 'Submit answer',
-        wrongbookEmpty: 'No practice content in this panel.',
-        kbTitle: 'Knowledge Base',
-        kbDocCount: 'Documents',
-        kbUpdated: 'Updated',
-        kbDefault: 'Default',
-        kbNewKb: 'New knowledge base',
-        kbName: 'Name',
-        kbDesc: 'Description',
-        kbCreate: 'Create',
-        kbDelete: 'Delete',
-        kbAddDoc: 'Add document',
-        kbSearch: 'Search',
-        kbPreview: 'Preview',
-        kbConfirmDelete: 'Are you sure you want to delete "%s"? This cannot be undone.',
-        kbCreated: 'Knowledge base "%s" created.',
-        kbDeleted: 'Knowledge base "%s" deleted.',
-        kbError: 'Operation failed: %s',
-        reviewTitle: 'Review',
-        reviewSelectKb: 'Select knowledge base',
-        reviewOverview: 'Overview',
-        reviewDocs: 'Documents',
-        reviewLastUpdated: 'Last updated',
-        reviewStart: 'Start review',
-        reviewPrefill: 'Help me review %s',
-        reviewCopied: 'Copied to clipboard:',
-        reviewFallbackHint: 'You can also paste this into the chat manually.',
-      },
-    };
-
-    const NS = 'deeptutor-study';
-
-    return {
-      inject: ['locale'],
-      apply(ctx) {
-        ctx.effect(() => {
-          const disposals = [];
-          try { disposals.push(ctx.locale.register(NS, zhMessages)); } catch (e) { /* ignore */ }
-          try { disposals.push(ctx.locale.register(NS, enMessages)); } catch (e) { /* ignore */ }
-          return function dispose() { disposals.forEach(function (d) { try { d(); } catch (e) { /* ignore */ } }); };
-        }, 'deeptutor: locale registration');
-      },
-    };
-  },
-});
-
-// ============================================================================
-// Shared sidebar-page plumbing
-// ============================================================================
-
-window.__ModuleLoader__.load({
-  id: '@local/deeptutor/study-pages',
-  factory(require) {
-    const React = require('react');
-    const h = React.createElement;
-
-    // Locale labels: prefer the host locale registry (study.* keys registered by
-    // the @local/deeptutor/locale module from locale/zh.json / en.json); fall
-    // back to this inline bilingual copy when locale.bind is not provided.
-    let zh = false;
-    try { zh = /zh/i.test(navigator.language); } catch (e) { zh = false; }
-    const FALLBACK = zh ? {
-      wrongbookTitle: '错题本', wrongbookSub: '间隔复习 · 答错回 1 天，答对拉长间隔',
-      wrongbookDueToday: '今日复习', wrongbookMastered: '已掌握', wrongbookTotal: '全部',
-      wrongbookMasteredBtn: '已掌握', wrongbookPracticeBtn: '再练一次',
-      wrongbookAnswered: '你的答案', wrongbookCorrectAnswer: '正确答案',
-      wrongbookDueBadge: '已到期', wrongbookRedoSubmit: '提交答案',
-      wrongbookEmpty: '本面板暂无练习内容。', wrongbookUndefined: '未分组',
-      kbTitle: '知识库管理', kbSub: '模型写入 + 粘贴导入 · BM25 在线检索',
-      kbDocCount: '文档数', kbUpdated: '更新时间', kbDefault: '默认',
-      kbNewKb: '新建知识库', kbName: '名称', kbDesc: '描述', kbCreate: '创建', kbDelete: '删除',
-      kbAddDoc: '添加文档', kbAddTitle: '文档标题', kbContent: '内容（Markdown）', kbAdd: '添加',
-      kbSearch: '搜索', kbSearchPh: '输入关键词检索本库…', kbPreview: '预览',
-      kbDocsTitle: '文档列表', kbConfirmDelete: '确定要删除知识库「%s」吗？此操作不可恢复。',
-      kbError: '操作失败：%s', kbCreated: '知识库「%s」创建成功', kbDeleted: '知识库「%s」已删除',
-      reviewTitle: '开始温习', reviewSub: '选库 → 概览 → 发到对话由 AI 讲解出题',
-      reviewSelectKb: '选择知识库', reviewOverview: '概览', reviewDocs: '文档数',
-      reviewLastUpdated: '最后更新', reviewStart: '开始温习',
-      reviewPrefill: '帮我温习 %s', reviewFallbackHint: '也可手动粘贴到对话框发送。',
-      reviewStartHint: '已为你预填对话输入「%s」，回车即可发送。',
-      reload: '刷新', loading: '加载中…', none: '暂无', close: '关闭',
-    } : {
-      wrongbookTitle: 'Wrong Answers', wrongbookSub: 'Spaced repetition · 1 day on wrong, longer on correct',
-      wrongbookDueToday: 'Due today', wrongbookMastered: 'Mastered', wrongbookTotal: 'Total',
-      wrongbookMasteredBtn: 'Mastered', wrongbookPracticeBtn: 'Practice again',
-      wrongbookAnswered: 'Your answer', wrongbookCorrectAnswer: 'Correct answer',
-      wrongbookDueBadge: 'Due', wrongbookRedoSubmit: 'Submit answer',
-      wrongbookEmpty: 'No practice content in this panel.', wrongbookUndefined: 'Ungrouped',
-      kbTitle: 'Knowledge Base', kbSub: 'Model writes + paste import · BM25 online search',
-      kbDocCount: 'Documents', kbUpdated: 'Updated', kbDefault: 'Default',
-      kbNewKb: 'New knowledge base', kbName: 'Name', kbDesc: 'Description', kbCreate: 'Create', kbDelete: 'Delete',
-      kbAddDoc: 'Add document', kbAddTitle: 'Document title', kbContent: 'Content (Markdown)', kbAdd: 'Add',
-      kbSearch: 'Search', kbSearchPh: 'Type keywords to search this KB…', kbPreview: 'Preview',
-      kbDocsTitle: 'Documents', kbConfirmDelete: 'Are you sure you want to delete "%s"? This cannot be undone.',
-      kbError: 'Operation failed: %s', kbCreated: 'Knowledge base "%s" created.', kbDeleted: 'Knowledge base "%s" deleted.',
-      reviewTitle: 'Review', reviewSub: 'Pick a KB → overview → the AI explains and quizzes in chat',
-      reviewSelectKb: 'Select knowledge base', reviewOverview: 'Overview', reviewDocs: 'Documents',
-      reviewLastUpdated: 'Last updated', reviewStart: 'Start review',
-      reviewPrefill: 'Help me review %s', reviewFallbackHint: 'You can also paste this into the chat manually.',
-      reviewStartHint: 'The chat input is pre-filled with "%s". Press Enter to send.',
-      reload: 'Reload', loading: 'Loading…', none: 'None', close: 'Close',
-    };
-
-    // Resolve labels from the host locale registry (namespace 'deeptutor-study',
-    // study.* keys per locale/zh.json / en.json). Mutates the shared L object
-    // from apply(ctx) once the locale service is available; unresolved keys keep
-    // the inline bilingual fallback above.
-    const L = Object.assign({}, FALLBACK);
-    function bindLocale(locale) {
-      if (!locale || typeof locale.bind !== 'function') return;
-      try {
-        const bound = locale.bind('deeptutor-study');
-        if (bound && typeof bound === 'object') {
-          const study = bound.study || bound;
-          for (const key of Object.keys(L)) {
-            if (isStr(study[key])) L[key] = study[key];
-          }
-        }
-      } catch (e) { /* keep FALLBACK */ }
+    // Mounted once per rendered surface; identical text means React keeps one
+    // <style> alive while any host component is mounted, and it goes away with
+    // the last one.
+    function GlobalStyle() {
+      return h('style', { 'data-deeptutor-study': 'true' }, STYLES);
     }
 
-    function fmt(template) {
-      if (typeof template !== 'string' || template.length === 0) return '';
-      let out = template;
-      for (let i = 1; i < arguments.length; i++) out = out.replace('%s', String(arguments[i]));
-      return out;
-    }
-    function isStr(v) { return typeof v === 'string' && v.length > 0; }
-    function isArr(v) { return Array.isArray(v) && v.length > 0; }
-    function dict(key, value) { const o = {}; o[key] = value; return o; }
-
-    // Same-origin JSON fetch with a JSON body; returns parsed body or throws.
-    function api(method, path, body) {
-      return fetch(path, {
-        method: method,
-        credentials: 'same-origin',
-        headers: body !== undefined ? { 'Content-Type': 'application/json' } : undefined,
-        body: body !== undefined ? JSON.stringify(body) : undefined,
-      }).then(function (res) {
-        return res.json().then(function (data) {
-          if (!res.ok) {
-            const message = data && data.message ? data.message : 'HTTP ' + res.status;
-            throw new Error(message);
-          }
-          return data;
-        });
-      });
-    }
-    function apiGet(path) { return api('GET', path); }
-    function apiPost(path, body) { return api('POST', path, body); }
-
-    function parseKbList(body) {
-      const list = body && Array.isArray(body.knowledgeBases) ? body.knowledgeBases : [];
-      return list.filter(function (k) { return k && isStr(k.name); });
-    }
-
-    // ISO date -> short local string; '' for empty input.
-    function shortDate(iso) {
-      if (!isStr(iso)) return '';
-      const d = new Date(iso);
-      if (isNaN(d.getTime())) return '';
-      return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
-    }
-
-    // Wrap a page body in the shared chrome: icon + title + subtitle + reload.
+    // ------------------------------------------------------------------
+    // Sidebar page chrome
+    // ------------------------------------------------------------------
     function PageShell(iconPath, title, subtitle, reloadLabel, onReload, children) {
       return h('div', { className: 'dt-sb' },
+        h(GlobalStyle),
         h('header', { className: 'dt-sb-head' },
           h('div', { className: 'dt-sb-mark', 'aria-hidden': true },
             h('svg', { viewBox: '0 0 24 24' }, h('path', { d: iconPath }))),
@@ -885,12 +893,28 @@ window.__ModuleLoader__.load({
       return h('p', { className: kind === 'error' ? 'dt-sb-error' : 'dt-sb-note' }, text);
     }
 
-    // ---- Wrong-answer notebook (sidebar.panellist order 6) --------------------
-    // GET  /api/study/wrong-answers            -> {items:[schema v2]}
-    // POST /api/study/wrong-answers            -> mastered | practice | answer
-    // Interval advancement and grading stay server-side (single source of truth).
-    const ICON_WRONGBOOK = 'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm-.2 4.2c1.9 0 3.2 1.1 3.2 2.8 0 1.2-.6 2-1.7 2.7-.8.5-1 .8-1 1.5v.3h-1.9v-.5c0-1.2.4-1.9 1.5-2.6.8-.5 1.1-.9 1.1-1.5 0-.7-.5-1.1-1.3-1.1-.8 0-1.4.4-1.5 1.4l-1.9-.3c.2-1.7 1.5-2.7 3.5-2.7ZM12 15.8a1.3 1.3 0 1 1 0 2.6 1.3 1.3 0 0 1 0-2.6Z';
+    // Sidebar row icons: the sidebar.panellist occupant receives { size,
+    // active } from the shell and renders only the icon.
+    function PanelIcon(iconPath) {
+      return function DtPanelIcon(props) {
+        const size = typeof props.size === 'number' ? props.size : 16;
+        return h('svg', {
+          viewBox: '0 0 24 24',
+          width: size, height: size, 'aria-hidden': 'true',
+          style: { fill: 'currentColor', display: 'block', opacity: props.active ? 1 : 0.72 },
+        }, h('path', { d: iconPath }));
+      };
+    }
 
+    const ICON_WRONGBOOK = 'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm-.2 4.2c1.9 0 3.2 1.1 3.2 2.8 0 1.2-.6 2-1.7 2.7-.8.5-1 .8-1 1.5v.3h-1.9v-.5c0-1.2.4-1.9 1.5-2.6.8-.5 1.1-.9 1.1-1.5 0-.7-.5-1.1-1.3-1.1-.8 0-1.4.4-1.5 1.4l-1.9-.3c.2-1.7 1.5-2.7 3.5-2.7ZM12 15.8a1.3 1.3 0 1 1 0 2.6 1.3 1.3 0 0 1 0-2.6Z';
+    const ICON_KB = 'M4 4h7v7H4V4Zm9 0h7v7h-7V4ZM4 13h7v7H4v-7Zm11.5 1.5L18 17l2.5-2.5 1.4 1.4L19.4 18l2.5 2.5-1.4 1.4L18 19.4l-2.5 2.5-1.4-1.4L16.6 18l-2.5-2.5 1.4-1.4Z';
+    const ICON_REVIEW = 'M5 3h9l5 5v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1Zm8 1.5V9h5.5L13 4.5ZM7 12h10v1.6H7V12Zm0 4h10v1.6H7V16Zm0-8h4v1.6H7V8Z';
+    // ------------------------------------------------------------------
+    // Wrong-answer notebook page (sidebar.panellist order 6)
+    // GET  /api/study/wrong-answers  -> {workspace,items,version,count}
+    // POST /api/study/wrong-answers  -> mastered | practice | answer
+    // Interval advancement and grading stay server-side (single source of truth).
+    // ------------------------------------------------------------------
     function WrongBookItem(item) {
       const it = item.item; const onRedo = item.onRedo; const onAction = item.onAction;
       const st = React.useState(-1);                       // picked option in redo mode
@@ -1053,14 +1077,14 @@ window.__ModuleLoader__.load({
               }))));
     }
 
-    // ---- Knowledge base manager (sidebar.panellist order 7) -------------------
-    // GET  /api/study/kb                     -> {knowledgeBases:[{name,description,docCount,updatedAt,isDefault}]}
+    // ------------------------------------------------------------------
+    // Knowledge base manager page (sidebar.panellist order 7)
+    // GET  /api/study/kb                     -> {knowledgeBases:[...]}
     // GET  /api/study/kb?docs=<kb>&kb=<kb>   -> {files:[title,...]}
     // GET  /api/study/kb?file=<name>&kb=<kb> -> {text, truncated}
-    // GET  /api/study/kb?search=<q>&kb=<kb>  -> BM25 snippets (server-side BM25 on the search route lives on /api/study/kb search action per the design; the route above exposes docs/file today, so search uses the tool endpoint when present)
+    // GET  /api/study/kb?search=<q>&kb=<kb>  -> {results:[{file,snippet,score}]} (BM25, server-side)
     // POST /api/study/kb                     -> create | delete | setDefault | add
-    const ICON_KB = 'M4 4h7v7H4V4Zm9 0h7v7h-7V4ZM4 13h7v7H4v-7Zm11.5 1.5L18 17l2.5-2.5 1.4 1.4L19.4 18l2.5 2.5-1.4 1.4L18 19.4l-2.5 2.5-1.4-1.4L16.6 18l-2.5-2.5 1.4-1.4Z';
-
+    // ------------------------------------------------------------------
     function KbPage() {
       const st = React.useState({
         kbs: null, docsKb: null, files: [], preview: null, searching: false, hits: null,
@@ -1084,14 +1108,14 @@ window.__ModuleLoader__.load({
           .catch(function (err) { patch({ error: fmt(L.kbError, String(err.message || err)) }); });
       }
       function openPreview(file) {
-        apiGet('/api/study/kb?file=' + encodeURIComponent(file) + '&kb=' + encodeURIComponent(state.addKb))
+        apiGet('/api/study/kb?file=' + encodeURIComponent(file) + '&kb=' + encodeURIComponent(state.docsKb))
           .then(function (body) { patch({ preview: { file: file, text: body.text || '', truncated: body.truncated === true } }); })
           .catch(function (err) { patch({ error: fmt(L.kbError, String(err.message || err)) }); });
       }
       function runQuery(query) {
         if (!isStr(query)) { patch({ hits: null, searching: false }); return; }
         patch({ searching: true });
-        apiGet('/api/study/kb?search=' + encodeURIComponent(query) + '&kb=' + encodeURIComponent(state.addKb))
+        apiGet('/api/study/kb?search=' + encodeURIComponent(query) + '&kb=' + encodeURIComponent(state.docsKb))
           .then(function (body) {
             const hits = Array.isArray(body.results) ? body.results
               : Array.isArray(body.hits) ? body.hits : [];
@@ -1103,7 +1127,7 @@ window.__ModuleLoader__.load({
         patch({ busy: true, error: null, note: null });
         Promise.resolve()
           .then(fn)
-          .then(function () { patch({ busy: false, note: successNote || null, newKbOpen: false, addKb: null }); load(); })
+          .then(function (note) { patch({ busy: false, note: note || null, newKbOpen: false }); load(); })
           .catch(function (err) { patch({ busy: false, error: fmt(L.kbError, String(err.message || err)) }); });
       }
 
@@ -1117,21 +1141,20 @@ window.__ModuleLoader__.load({
               h('label', { className: 'dt-label' }, L.kbName),
               h('input', {
                 className: 'dt-input', value: form.name,
-                onChange: function (e) { setForm(dict('name', e.target.value)); },
+                onChange: function (e) { setForm(defineProperty('name', e.target.value)); },
               })),
             h('div', { className: 'dt-field' },
               h('label', { className: 'dt-label' }, L.kbDesc),
               h('input', {
                 className: 'dt-input', value: form.desc,
-                onChange: function (e) { setForm(dict('desc', e.target.value)); },
+                onChange: function (e) { setForm(defineProperty('desc', e.target.value)); },
               }))),
           h('button', {
             type: 'button', className: 'dt-btn', disabled: !isStr(form.name) || state.busy,
             onClick: function () {
               runAction(function () {
                 return apiPost('/api/study/kb', { action: 'create', kb: form.name, description: form.desc })
-                  .then(function () { return fmt(L.kbCreated, form.name); })
-                  .then(function (note) { setForm({ name: '', desc: '' }); return note; });
+                  .then(function () { setForm({ name: '', desc: '' }); return fmt(L.kbCreated, form.name); });
               });
             },
           }, L.kbCreate));
@@ -1265,13 +1288,12 @@ window.__ModuleLoader__.load({
               ? h('p', { className: 'dt-empty' }, L.none)
               : h('div', { className: 'dt-group' }, state.kbs.map(function (kb) { return h(KbRow, kb); }))));
     }
-
-    // ---- Review page (sidebar.panellist order 8) ------------------------------
+    // ------------------------------------------------------------------
+    // Review page (sidebar.panellist order 8)
     // Pick a KB -> overview -> prefill the chat input with "help me review <kb>".
     // The actual teach/quiz flow then runs in conversation via study_teach /
     // study_quiz; grading lands back in the wrong-answer notebook.
-    const ICON_REVIEW = 'M5 3h9l5 5v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1Zm8 1.5V9h5.5L13 4.5ZM7 12h10v1.6H7V12Zm0 4h10v1.6H7V16Zm0-8h4v1.6H7V8Z';
-
+    // ------------------------------------------------------------------
     function findChatInput() {
       const input = document.querySelector('textarea[placeholder], .chat-input textarea, [contenteditable="true"]');
       return input || null;
@@ -1330,7 +1352,7 @@ window.__ModuleLoader__.load({
               h('label', { className: 'dt-label' }, L.reviewSelectKb),
               h('select', {
                 className: 'dt-sel', value: state.selected,
-                onChange: function (e) { patch(dict('selected', e.target.value)); },
+                onChange: function (e) { patch(defineProperty('selected', e.target.value)); },
               },
                 state.kbs.length === 0 ? h('option', { value: '' }, L.none) : null,
                 state.kbs.map(function (kb) {
@@ -1358,30 +1380,86 @@ window.__ModuleLoader__.load({
             h('p', { className: 'dt-sb-note' }, L.reviewFallbackHint)));
     }
 
-    // Module exports: the three pages share this factory so the fetch/locale
-    // helpers stay in one place; each registers as its own sidebar entry.
+    // ------------------------------------------------------------------
+    // Plugin surface
+    // ------------------------------------------------------------------
+    // Panel ids double as the `main` slot registration keys; the sidebar
+    // entry id must equal the main key (sidebar.panel contract).
+    const PANEL_WRONGBOOK = 'deeptutor-wrongbook';
+    const PANEL_KNOWLEDGE = 'deeptutor-knowledge';
+    const PANEL_REVIEW = 'deeptutor-review';
+
     return {
       inject: ['slots', 'locale'],
       apply(ctx) {
         bindLocale(ctx.locale);
         ctx.effect(() => {
-          function injectPage(slotName, key, id, order, Component) {
-            return ctx.slots.inject(slotName, () => ctx.slots.register(
-              { name: slotName, key: key, id: id, order: order },
-              Component,
-            ));
+          const disposals = [];
+
+          // -- Locale namespace (study.* UI keys, flat '<key>' path under NS).
+          try {
+            disposals.push(ctx.locale.register(NS, { zh: zhDict, en: enDict }));
+          } catch (e) { /* namespace occupied — inline fallback stays authoritative */ }
+
+          // -- Chat fences. HOC occupants: children is the plain code block;
+          //    streaming or invalid payloads render children unchanged.
+          disposals.push(ctx.slots.inject('conversation.chat.markdown.fence', () => ctx.slots.register(
+            {
+              name: 'conversation.chat.markdown.fence',
+              key: 'deeptutor-dashboard',
+              id: '@local/deeptutor/panel',
+              order: 100,
+            },
+            DeepTutorFence,
+          )));
+          disposals.push(ctx.slots.inject('conversation.chat.markdown.fence', () => ctx.slots.register(
+            {
+              name: 'conversation.chat.markdown.fence',
+              key: 'deeptutor-quiz',
+              id: '@local/deeptutor/quiz',
+              order: 101,
+            },
+            DeepTutorQuizFence,
+          )));
+
+          // -- Sidebar pages: icon row in sidebar.panellist whose id addresses
+          //    the main panel; the page body registers in `main` under that
+          //    same key. label reads the bound namespace when available.
+          function label(key, fallback) {
+            return function () {
+              if (boundT) {
+                const value = boundT('panelLabel.' + key);
+                if (typeof value === 'string' && value !== 'panelLabel.' + key) return value;
+              }
+              return fallback;
+            };
           }
-          const disposeWrongbookMain = injectPage('main', 'deeptutor-wrongbook-main', '@local/deeptutor/wrongbook-main', 101, WrongBook);
-          const disposeWrongbookSide = injectPage('sidebar.panellist', 'deeptutor-wrongbook', '@local/deeptutor/wrongbook', 6, WrongBook);
-          const disposeKnowledge = injectPage('sidebar.panellist', 'deeptutor-knowledge', '@local/deeptutor/knowledge', 7, KbPage);
-          const disposeReview = injectPage('sidebar.panellist', 'deeptutor-review', '@local/deeptutor/review', 8, ReviewPage);
+          function injectPage(pageId, order, iconPath, Component, labelText) {
+            disposals.push(ctx.slots.inject('main', () => ctx.slots.register(
+              { name: 'main', key: pageId, locale: NS },
+              Component,
+            )));
+            disposals.push(ctx.slots.inject('sidebar.panellist', () => ctx.slots.register(
+              {
+                name: 'sidebar.panellist',
+                id: pageId,
+                order: order,
+                label: labelText,
+                locale: NS,
+              },
+              PanelIcon(iconPath),
+            )));
+          }
+          injectPage(PANEL_WRONGBOOK, 6, ICON_WRONGBOOK, WrongBook, label('wrongbook', L.wrongbookTitle));
+          injectPage(PANEL_KNOWLEDGE, 7, ICON_KB, KbPage, label('knowledge', L.kbTitle));
+          injectPage(PANEL_REVIEW, 8, ICON_REVIEW, ReviewPage, label('review', L.reviewTitle));
+
           return function dispose() {
-            disposeWrongbookMain();
-            disposeWrongbookSide();
-            disposeKnowledge();
-            disposeReview();
+            for (const d of disposals) {
+              try { d(); } catch (e) { /* ignore individual disposal failures */ }
+            }
           };
-        }, 'deeptutor: study sidebar pages');
+        }, 'deeptutor: fences + study pages + locale');
       },
     };
   },

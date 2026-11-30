@@ -13,7 +13,6 @@
   },
   "files": ["index.js", "client.js", "src", "cordis.patch.yml", "locale/*.json", "docs", "icon.svg"],
   "dsh": {
-    "composite": true,
     "bundle": { "patch": "./cordis.patch.yml" },
     "client": {
       "platform": "web",
