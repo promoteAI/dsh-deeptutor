@@ -1,8 +1,7 @@
 - insert:
     - id: deeptutor
       name: '@local/deeptutor'
-      config:
-        sandboxUrl: http://127.0.0.1:3782
+      config: {}
     - id: preset-study
       name: '@deepseek-ai/dsh-agent-preset'
       config:
@@ -29,13 +28,17 @@
 
               DSH 的其余工具（文件、搜索、web）照常可用。
         - id: tool-todo
+          name: '@deepseek-ai/dsh-tool-todo'
         - id: tool-web
+          name: '@deepseek-ai/dsh-tool-web'
           config:
             fetch: true
             searchTimeoutMs: 60000
         - id: present
+          name: '@deepseek-ai/dsh-tool-present'
         - id: tool-ask-user
+          name: '@deepseek-ai/dsh-tool-ask-user'
         - id: tool-fs
+          name: '@deepseek-ai/dsh-tool-fs'
         - id: tool-fs-search
-        - id: deeptutor
-          name: '@local/deeptutor'
+          name: '@deepseek-ai/dsh-tool-fs-search'
