@@ -53,6 +53,7 @@
     "reviewStart": "开始温习",
     "reviewPrefill": "帮我温习 %s",
     "reviewCopied": "已复制到剪贴板：",
-    "reviewFallbackHint": "也可手动粘贴到对话框发送。"
+    "reviewFallbackHint": "也可手动粘贴到对话框发送。",
+    "trend": "掌握度曲线"
   }
 }

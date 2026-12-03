@@ -8,17 +8,18 @@ DeepSeek Harness（DSH）的纯 JS 学习模式插件工作区：讲解、出题
 ## 一键门禁 `npm run gate`
 
 把第 6 轮验收基线（M0 固化）、M1 扩展（讲解引用 + 出题 schema 强校验 +
-复习 topic 筛选）与 M2 扩展（Retriever 可插拔 + SQLite 迁移/双写/回滚）
-固化为长期资产。依次运行五个套件，任一失败或计数低于基线即退出非零
-（exit 1）：
+复习 topic 筛选）、M2 扩展（Retriever 可插拔 + SQLite 迁移/双写/回滚）与
+M3 扩展（学习路径规划 + 主题掌握度 + 跨库路由）固化为长期资产。依次运行
+六个套件，任一失败或计数低于基线即退出非零（exit 1）：
 
 | 套件 | 命令 | 基线 |
 | --- | --- | --- |
-| 宿主单测 | `node --test tests/host/*.mjs` | 147 pass |
+| 宿主单测 | `node --test tests/host/*.mjs` | 182 pass |
 | 集成冒烟 | `node --test tests/integration/smoke.mjs` | 1 pass |
 | 17 步审计 e2e | `node --test tests/integration/e2e-17.mjs` | 17 pass |
 | M1 e2e | `node --test tests/integration/e2e-m1.mjs` | 11 pass |
 | M2 e2e | `node --test tests/integration/e2e-m2.mjs` | 10 pass |
+| M3 e2e | `node --test tests/integration/e2e-m3.mjs` | 13 pass |
 
 ```bash
 npm run gate        # 全绿输出 [gate] ✅，退出码 0
@@ -33,13 +34,59 @@ node --test tests/host/test-wa.mjs         # 错题本间隔复习
 node --test tests/host/test-quiz-schema.mjs # 出题 schema 强校验
 node --test tests/host/test-retriever.mjs  # 可插拔检索（M2）
 node --test tests/host/test-store-migrate.mjs # SQLite 存储 + 迁移/回滚（M2）
+node --test tests/host/test-mastery.mjs    # 主题掌握度（M3）
+node --test tests/host/test-planner.mjs    # 今日计划（M3）
+node --test tests/host/test-topicroute.mjs # 跨库主题路由（M3）
 node --test tests/host/study-tools.test.mjs
 node --test tests/integration/smoke.mjs    # 端到端冒烟（无 HTTP）
 node --test tests/integration/e2e-17.mjs   # 17 步审计 e2e（真实 HTTP）
 node --test tests/integration/e2e-m1.mjs   # M1 引用/校验/筛选 e2e（真实 HTTP）
 node --test tests/integration/e2e-m2.mjs   # M2 检索切换/双写/迁移回滚 e2e（真实 HTTP）
+node --test tests/integration/e2e-m3.mjs   # M3 计划/掌握度/跨库路由 e2e（真实 HTTP）
 node tests/perf/retrieval-baseline.mjs     # 检索性能基线（500 文档 p95 < 200ms）
 ```
+
+## 学习路径与掌握度（M3）
+
+**今日计划（可解释）**：`src/planner.mjs` 从三个本地事实源生成「讲解 →
+出题 → 复习」序列——错题本（schema v2 原样）、主题掌握度
+（`.study/mastery.json`）、知识库检索。每一步都携带 `basis`：真实的错题
+id、掌握度数值、到期数与检索命中（kb/file/score/snippet）。主题排序恒为
+掌握度升序（最弱优先）；掌握度 $<70$ 才进讲解槽位。全部本地纯 JS，
+不依赖模型（出题仍按 deeptutor-quiz 围栏由模型生成）。
+入口：`study_plan` 工具、`GET/POST /api/study/plan`。
+
+**主题掌握度（ELO-lite）**：`src/mastery.mjs` 在 `.study/mastery.json`
+（独立文件，不改动错题本 schema v2 的任何字段）维护 topic 级分数。公式
+本地可复算（有单测逐值验证）：
+
+```text
+E = mastery/100        # 期望正确率
+K = 20                 # 学习率
+起点 = 50；答对 mastery += max(1, round(K*(1-E)))；答错 mastery -= max(1, round(K*E))
+截断到 [0,100]。最小步长 max(1,…) 保证长时间连对/连错能真正触及边界
+（纯 round 有不动点，弱项会永远卡住）。
+```
+
+更新来源：判分路由每题一条（`source: 'grade'`，整卷一次批量写盘）、
+错题本 redo（`source: 'redo'`）。`grade_history` 式的历史行保留
+before/after 轨迹，是最小二乘意义上的「本地复算闭环」——重放历史即得
+当前分数（单测断言）。入口：`study_mastery` 工具、`GET /api/study/mastery`
+（`?trend=1` 附曲线点，`?topics=a,b` 过滤）。
+
+**跨库协同路由**：`src/topicroute.mjs` 先判主题再定向检索，两级本地规则：
+①显式主题映射表 `.study/kb/topic-map.json`（命中即用，目标库不存在则
+穿透）；②关键词重叠打分（BM25 分词，库名 ×3 / 描述 ×2 / 文档标题 ×1，
+并列按字母序保持确定性）；③无信号回退默认库。返回值带 `routedBy`
+（map | keyword | fallback）与 `reason`，路由决策本身也可解释。
+入口：`study_kb action:'routeTopic'`、`search + route:true`、
+`study_teach(concept, {route:true})`、`GET /api/study/kb?route=<主题>`、
+`GET/POST /api/study/topic-map`。
+
+**dashboard 围栏（只增不删）**：`plan` 步骤新增 `reason`（引用
+`study_plan` 的依据原文）；新增可选字段 `masteryTrend`
+（`{date, value, topic}[]`，来自 `study_mastery(includeTrend)`，前端渲染
+SVG 折线）。旧围栏 payload 不含新字段时渲染行为与之前完全一致。
 
 ## 检索与存储（M2）
 

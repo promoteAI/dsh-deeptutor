@@ -291,10 +291,12 @@ test('study mode end-to-end smoke', async () => {
     assert.ok(review.lastGrade.wrongItems[0].question.length > 0, 'wrong item carries the stem');
 
     // -- 9. workspace state sanity ------------------------------------------
+    // M3: grading now also maintains .study/mastery.json (topic mastery,
+    // independent file — wrong-answers.json schema v2 untouched).
     const studyDir = path.join(ws, '.study');
     assert.deepEqual(
       readdirSync(studyDir).sort(),
-      ['kb', 'last-grade.json', 'wrong-answers.json'],
+      ['kb', 'last-grade.json', 'mastery.json', 'wrong-answers.json'],
       'expected .study layout',
     );
     assert.deepEqual(

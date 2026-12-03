@@ -63,6 +63,9 @@ import {
   syncKbRegistryFromJSON,
   dualWriteKbDoc,
 } from './src/dualwrite.mjs';
+import { recordOutcome, recordOutcomes, topicScores, masteryTrend, readMastery } from './src/mastery.mjs';
+import { buildTodayPlan, currentTopicMapping } from './src/planner.mjs';
+import { routeTopic, readTopicMapping, setTopicMapping, TOPIC_MAP_FILE } from './src/topicroute.mjs';
 
 /** Host services this plugin needs (workspaceRegistry resolves the session workspace). */
 export const inject = ['tools', 'systemPrompt', 'connection', 'workspaceRegistry'];
@@ -205,6 +208,10 @@ const studyTeach = {
     properties: {
       concept: { type: 'string', description: 'The concept or topic to explain.' },
       kb: { type: 'string', description: 'Optional knowledge base name to search for evidence.' },
+      route: {
+        type: 'boolean',
+        description: 'Cross-KB协同: when kb is omitted, route the concept to a KB by local rules first.',
+      },
       depth: {
         type: 'string',
         enum: ['brief', 'normal', 'deep'],
@@ -244,8 +251,21 @@ const studyTeach = {
   async execute(args) {
     const workspace = toolWorkspace();
     const concept = args.concept || '';
-    const kb = args.kb;
     const depth = args.depth || 'normal';
+    let kb = args.kb;
+    let routed = null;
+
+    // M3 多库协同: no kb specified + route:true → local topic routing decides
+    // which KB the evidence comes from (explicit map wins, then keywords).
+    if (!kb && args.route === true) {
+      try {
+        routed = await routeTopic(workspace, concept);
+        kb = routed.kb;
+      } catch (err) {
+        if (err?.code !== 'NO_KB') throw err;
+        // no KB registered — proceed without evidence, as when kb is omitted
+      }
+    }
 
     let evidence = [];
     let content = '';
@@ -253,6 +273,7 @@ const studyTeach = {
     if (kb) {
       const results = await searchDocs(workspace, kb, concept, depth === 'deep' ? 10 : 5);
       evidence = results.map((r) => ({
+        kb,
         file: r.file,
         snippet: r.snippet,
         score: r.score,
@@ -273,13 +294,15 @@ const studyTeach = {
         : `未指定知识库或知识库 "${kb}" 中未找到与 "${concept}" 相关的来源证据。请基于你的通用知识进行讲解。`;
     }
 
-    return {
+    const out = {
       ok: true,
       concept,
       content,
       evidence,
       depth,
     };
+    if (routed) out.routed = routed; // {kb, routedBy, reason} — explainable routing
+    return out;
   },
 };
 
@@ -358,13 +381,16 @@ const studyKb = {
   name: 'study_kb',
   description:
     'Manage the study knowledge base: list KBs, create, delete, add documents, ' +
-    'search, and read documents. Actions: list, create, delete, add, search, file.',
+    'search, read documents, and route a topic across KBs. Actions: list, ' +
+    'create, delete, add, search, file, routeTopic. With routeTopic (or ' +
+    'search + route:true) the topic is routed by LOCAL rules first and ' +
+    'evidence comes from the routed KB only.',
   parameters: {
     type: 'object',
     properties: {
       action: {
         type: 'string',
-        enum: ['list', 'create', 'delete', 'add', 'search', 'file'],
+        enum: ['list', 'create', 'delete', 'add', 'search', 'file', 'routeTopic'],
         description: 'KB operation to perform.',
       },
       kb: { type: 'string', description: 'Knowledge base name (required for create/delete/add/search/file).' },
@@ -374,6 +400,11 @@ const studyKb = {
       description: { type: 'string', description: 'KB description (used with create).' },
       k: { type: 'integer', description: 'Max search results (default: 5).' },
       file: { type: 'string', description: 'Filename slug (required for file action).' },
+      route: {
+        type: 'boolean',
+        description: 'search only: route the query topic to a KB automatically (cross-KB协同).',
+      },
+      lookup: { type: 'string', description: 'routeTopic only: the topic to route.' },
     },
     required: ['action'],
     additionalProperties: false,
@@ -416,10 +447,21 @@ const studyKb = {
         return { ok: true, action, data: result };
       }
       case 'search': {
-        if (!kb) return { ok: false, action, error: 'kb is required for search' };
         if (!args.query) return { ok: false, action, error: 'query is required for search' };
+        if (args.route === true) {
+          // M3 多库协同：先判主题（本地规则）再定向检索；命中库随结果返回。
+          const r = await routeTopic(workspace, args.query);
+          const results = await searchDocs(workspace, r.kb, args.query, args.k || 5);
+          return { ok: true, action, data: { query: args.query, routed: r, results } };
+        }
+        if (!kb) return { ok: false, action, error: 'kb is required for search (or pass route:true for cross-KB)' };
         const results = await searchDocs(workspace, kb, args.query, args.k || 5);
         return { ok: true, action, data: { query: args.query, results } };
+      }
+      case 'routeTopic': {
+        if (!args.lookup) return { ok: false, action, error: 'lookup is required for routeTopic' };
+        const r = await routeTopic(workspace, args.lookup);
+        return { ok: true, action, data: { topic: args.lookup, ...r } };
       }
       case 'file': {
         if (!kb) return { ok: false, action, error: 'kb is required for file' };
@@ -510,6 +552,103 @@ const studyReview = {
 };
 
 // ---------------------------------------------------------------------------
+// study_plan — today's explainable study plan (M3, local planner)
+// ---------------------------------------------------------------------------
+
+const studyPlan = {
+  name: 'study_plan',
+  description:
+    'Generate today\'s study plan (讲解 → 出题 → 复习 sequence) from LOCAL data: ' +
+    'the wrong-answer notebook, topic mastery (.study/mastery.json) and real KB ' +
+    'retrieval. Every step carries an explainable reason citing real wrong-item ' +
+    'ids, mastery values and KB sources — never invent data the plan does not ' +
+    'include. Present the plan in a deeptutor-dashboard fence plan section, ' +
+    'preserving each step\'s reason text.',
+  parameters: {
+    type: 'object',
+    properties: {
+      teachCount: { type: 'integer', description: 'Max teach steps (0–5). Default: 2.' },
+      quizCount: { type: 'integer', description: 'Max quiz topics (0–5). Default: 2.' },
+    },
+    additionalProperties: false,
+  },
+  output: {
+    schema: {
+      type: 'object',
+      properties: {
+        ok: { type: 'boolean' },
+        plan: { type: 'object' },
+        error: { type: 'string' },
+      },
+      required: ['ok'],
+      additionalProperties: true,
+    },
+    render: (_args, value) => [{ type: 'text', text: JSON.stringify(value) }],
+  },
+  async execute(args) {
+    const workspace = toolWorkspace();
+    const teachCount = clampInt(args.teachCount, 0, 5, 2);
+    const quizCount = clampInt(args.quizCount, 0, 5, 2);
+    try {
+      const plan = await buildTodayPlan(workspace, { teachCount, quizCount });
+      return { ok: true, plan };
+    } catch (err) {
+      return { ok: false, error: err?.message || String(err) };
+    }
+  },
+};
+
+// ---------------------------------------------------------------------------
+// study_mastery — read the topic-level mastery model (M3)
+// ---------------------------------------------------------------------------
+
+const studyMastery = {
+  name: 'study_mastery',
+  description:
+    'Read topic-level mastery scores (ELO-lite, locally computed) and the ' +
+    'mastery trend curve. Use it to ground dashboard mastery values and the ' +
+    'masteryTrend field in REAL local numbers — never fabricate a percentage.',
+  parameters: {
+    type: 'object',
+    properties: {
+      topics: {
+        type: 'array',
+        items: { type: 'string' },
+        description: 'Restrict to these topics. Default: all recorded topics.',
+      },
+      includeTrend: { type: 'boolean', description: 'Include the per-outcome trend points. Default: false.' },
+    },
+    additionalProperties: false,
+  },
+  output: {
+    schema: {
+      type: 'object',
+      properties: {
+        ok: { type: 'boolean' },
+        scores: { type: 'array', items: { type: 'object' } },
+        trend: { type: 'array', items: { type: 'object' } },
+        error: { type: 'string' },
+      },
+      required: ['ok'],
+      additionalProperties: true,
+    },
+    render: (_args, value) => [{ type: 'text', text: JSON.stringify(value) }],
+  },
+  async execute(args) {
+    const workspace = toolWorkspace();
+    try {
+      const topics = Array.isArray(args.topics) ? args.topics.filter((t) => typeof t === 'string') : undefined;
+      const scores = topicScores(workspace, topics);
+      const out = { ok: true, scores };
+      if (args.includeTrend) out.trend = masteryTrend(workspace, { topics: topics ?? undefined });
+      return out;
+    } catch (err) {
+      return { ok: false, error: err?.message || String(err) };
+    }
+  },
+};
+
+// ---------------------------------------------------------------------------
 // System prompt section
 // ---------------------------------------------------------------------------
 
@@ -548,7 +687,16 @@ improvising from memory.
   (after one automatic retry) — read the issues, fix the questions and
   resubmit.
 - \`study_kb(action, ...)\` — manage knowledge bases (list/create/delete/add/search/file).
+  \`search\` also accepts \`route:true\`: the topic is routed to a KB by LOCAL
+  rules first (explicit topic-map table, then keyword overlap), and evidence
+  comes from the routed KB only — cite it as \`[routed-kb/file]\`.
 - \`study_review()\` — read the latest quiz grade so you can summarize results.
+- \`study_plan(teachCount?, quizCount?)\` — today's explainable plan
+  (讲解→出题→复习). Each step comes with a reason citing real wrong-item ids,
+  mastery values and KB sources — quote the reasons verbatim in your plan.
+- \`study_mastery(topics?, includeTrend?)\` — real topic mastery scores
+  (ELO-lite local model). Use these numbers for the dashboard mastery field;
+  never fabricate a percentage.
 
 **Rules (铁律):**
 1. Quiz questions MUST be presented via a \\\`deeptutor-quiz\\\` fence — never just
@@ -564,9 +712,12 @@ improvising from memory.
 5. One \\\`deeptutor-dashboard\\\` fence per turn, filled only with actual run data.
    Shape: overview (string), mastery (0–100 number), status
    ("learning"|"review"|"assessment"), gaps [{title, detail, priority}],
-   plan [{step, detail, done}], question {stem, options, answerIndex,
+   plan [{step, detail, done, reason}], question {stem, options, answerIndex,
    explanation}, flashcards [{front, back}], nextActions [string],
-   sources [string].
+   sources [string], masteryTrend [{date, value, topic}] (M3, optional —
+   read real points from \`study_mastery(topics, includeTrend)\`). Plan steps
+   MUST carry \`reason\` quoting the cite text from \`study_plan\` verbatim.
+   Never drop or rename existing fields; M3 fields are additive.
 6. Do NOT use \`deeptutor_run\` or any CLI call — this plugin is now pure-JS and
    has no Python dependency.
 `;
@@ -636,6 +787,10 @@ function registerRoutes(ctx) {
               if (!item) throw new Error(`Item ${body.id} not found`);
               const correct = body.answer === item.correctIndex;
               const result = gradedAnswer(workspace, body.id, correct);
+              // M3: redo outcomes also move the topic mastery (source: 'redo').
+              try {
+                recordOutcome(workspace, (item.topic || '').trim() || '未分组', correct, { source: 'redo' });
+              } catch (_) { /* best-effort like grade-route mastery updates */ }
               return json(200, {
                 ...result,
                 questionId: body.id,
@@ -754,12 +909,27 @@ function registerRoutes(ctx) {
           try { dualWriteWrongAnswer(workspace, item); } catch (_) { /* diagnostics only */ }
         }
 
+        // M3: update topic-level mastery (pure local ELO-lite, one batched
+        // write for the whole quiz). Every graded question moves its topic —
+        // correct and wrong alike — so mastery reflects practice, not just
+        // failure. Failures never break the grade flow (instrumented via
+        // masteryUpdated in the response for tests/diagnostics).
+        let masteryUpdated = 0;
+        try {
+          const res = recordOutcomes(
+            workspace,
+            perQuestion.map((q) => (q.topic || '').trim() || '未分组'),
+            perQuestion.map((q) => q.correct),
+          );
+          masteryUpdated = res?.applied ?? 0;
+        } catch (_) { /* mastery is an auxiliary signal; grades stay authoritative */ }
+
         // Save summary for study_review.
         saveLastGrade(workspace, gradeResult);
         // M2 dual-write: append the grade into SQLite grade_history.
         try { dualWriteGrade(workspace, gradeResult); } catch (_) { /* diagnostics only */ }
 
-        return json(200, gradeResult);
+        return json(200, { ...gradeResult, masteryUpdated });
       }),
     },
     // GET  /api/study/kb — list KBs; ?docs=&kb= lists docs; ?file=&kb= reads a
@@ -815,7 +985,13 @@ function registerRoutes(ctx) {
               return json(200, { ok: true, action, data: result });
             }
             case 'search': {
-              if (!kb) throw new Error('kb name is required');
+              if (body.route === true || !kb) {
+                // M3 多库协同：先判主题（本地路由）再定向检索
+                const query = body.query || '';
+                const r = await routeTopic(workspace, query);
+                const results = await searchDocs(workspace, r.kb, query, 10);
+                return json(200, { ok: true, action, data: { kb: r.kb, query, routed: r, results } });
+              }
               const query = body.query || '';
               const results = await searchDocs(workspace, kb, query, 10);
               return json(200, { ok: true, action, data: { kb, query, results } });
@@ -832,7 +1008,14 @@ function registerRoutes(ctx) {
         const fileParam = url.searchParams.get('file');
         const searchParam = url.searchParams.get('search');
         const kbParam = url.searchParams.get('kb');
+        const routeParam = url.searchParams.get('route');
 
+        // M3 多库协同: ?route=<topic> — route first, then search the routed KB.
+        if (routeParam) {
+          const r = await routeTopic(workspace, routeParam);
+          const results = await searchDocs(workspace, r.kb, routeParam, 10);
+          return json(200, { topic: routeParam, routed: r, kb: r.kb, query: routeParam, results });
+        }
         if (docsParam && kbParam) {
           // List docs in a KB.
           const rawD = join(workspace, '.study', 'kb', sanitizeName(kbParam), 'raw');
@@ -853,8 +1036,68 @@ function registerRoutes(ctx) {
         return json(200, { knowledgeBases: listRegistries(workspace) });
       }),
     },
+    // GET /api/study/plan — today's explainable plan (M3 local planner).
+    {
+      path: '/api/study/plan',
+      methods: ['GET', 'POST'],
+      requestBody: 'buffered',
+      fetch: wrap(async (request) => {
+        const body = request.method === 'POST' ? await readBody(request) : null;
+        const workspace = resolveRequestWorkspace(ctx, request, body);
+        if (!workspace) return workspaceUnavailable();
+        const url = new URL(request.url, 'http://localhost');
+        const teachCount = clampInt(url.searchParams.get('teachCount'), 0, 5, 2);
+        const quizCount = clampInt(url.searchParams.get('quizCount'), 0, 5, 2);
+        const plan = await buildTodayPlan(workspace, { teachCount, quizCount });
+        return json(200, { ok: true, ...plan });
+      }),
+    },
+    // GET /api/study/mastery — topic scores + optional trend (M3).
+    {
+      path: '/api/study/mastery',
+      methods: ['GET'],
+      requestBody: 'buffered',
+      fetch: wrap(async (request) => {
+        const workspace = resolveRequestWorkspace(ctx, request, null);
+        if (!workspace) return workspaceUnavailable();
+        const url = new URL(request.url, 'http://localhost');
+        const topicsParam = (url.searchParams.get('topics') || '').split(',').map((t) => t.trim()).filter(Boolean);
+        const topics = topicsParam.length > 0 ? topicsParam : undefined;
+        const scores = topicScores(workspace, topics);
+        const out = { ok: true, scores };
+        if (url.searchParams.get('trend') === '1') {
+          out.trend = masteryTrend(workspace, { topics });
+        }
+        return json(200, out);
+      }),
+    },
+    // GET /api/study/topic-map — read | write the topic→kb mapping table (M3).
+    {
+      path: '/api/study/topic-map',
+      methods: ['GET', 'POST'],
+      requestBody: 'buffered',
+      fetch: wrap(async (request) => {
+        // read the body ONCE — a second readBody on the same Request yields {}
+        const body = request.method === 'POST' ? await readBody(request) : null;
+        const workspace = resolveRequestWorkspace(ctx, request, body);
+        if (!workspace) return workspaceUnavailable();
+        if (request.method === 'GET') {
+          return json(200, { ok: true, file: TOPIC_MAP_FILE, mapping: readTopicMapping(workspace) });
+        }
+        if (body.action === 'route' && typeof body.topic === 'string') {
+          const r = await routeTopic(workspace, body.topic);
+          return json(200, { ok: true, topic: body.topic, ...r });
+        }
+        // default: replace the mapping table wholesale
+        const mapping = body.mapping && typeof body.mapping === 'object' && !Array.isArray(body.mapping)
+          ? body.mapping
+          : null;
+        if (!mapping) throw new Error('mapping object is required (or use {action:"route", topic:"..."})');
+        const result = setTopicMapping(workspace, mapping);
+        return json(200, { ok: true, ...result, file: TOPIC_MAP_FILE });
+      }),
+    },
   ];
-
   for (const route of routes) {
     try {
       fetchRegistry.register(route);
@@ -871,6 +1114,10 @@ function registerRoutes(ctx) {
 // ---------------------------------------------------------------------------
 
 function clampInt(value, min, max, fallback) {
+  // null (URL param absent) and undefined (tool arg omitted) mean "not
+  // provided" — Number(null) would coerce to 0 and silently override the
+  // fallback, so they must resolve to it instead.
+  if (value === null || value === undefined || value === '') return fallback;
   const n = Number(value);
   if (!Number.isFinite(n)) return fallback;
   return Math.max(min, Math.min(max, Math.round(n)));
@@ -897,6 +1144,8 @@ export function apply(ctx) {
   ctx.tools.register(studyQuiz);
   ctx.tools.register(studyKb);
   ctx.tools.register(studyReview);
+  ctx.tools.register(studyPlan);
+  ctx.tools.register(studyMastery);
 
   // Register system prompt section.
   ctx.systemPrompt.section({

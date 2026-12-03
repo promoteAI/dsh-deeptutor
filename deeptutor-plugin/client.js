@@ -119,6 +119,7 @@ window.__ModuleLoader__.load({
       'study.loading': '加载中…',
       'study.none': '暂无',
       'study.close': '关闭',
+      'study.trend': '掌握度曲线',
     };
     const enDict = {
       'panelLabel.wrongbook': 'Wrong Answers',
@@ -211,6 +212,7 @@ window.__ModuleLoader__.load({
       'study.loading': 'Loading…',
       'study.none': 'None',
       'study.close': 'Close',
+      'study.trend': 'Mastery trend',
     };
 
     // Immediate inline fallback (browser-language guess). The registered
@@ -361,6 +363,28 @@ window.__ModuleLoader__.load({
           h('span', { className: 'dt-mastery-num' }, value + '%')),
         h('div', { className: 'dt-meter' }, h('div', { className: 'dt-meter-fill', style: { width: value + '%' } })));
     }
+    // M3: topic-level mastery trend — inline SVG sparkline over the
+    // masteryTrend fence points (additive field; fence payloads without it
+    // render exactly as before).
+    function MasteryTrend(points) {
+      const P = points.filter(function (p) { return p && typeof p.value === 'number'; }).slice(-20);
+      if (P.length < 2) return null; // a trend needs at least two graded outcomes
+      const W = 280; const H = 56; const PAD = 4;
+      const stepX = (W - PAD * 2) / (P.length - 1);
+      const y = function (v) { return H - PAD - (v / 100) * (H - PAD * 2); };
+      const path = P.map(function (p, i) {
+        return (i === 0 ? 'M' : 'L') + (PAD + i * stepX).toFixed(1) + ' ' + y(p.value).toFixed(1);
+      }).join(' ');
+      const last = P[P.length - 1];
+      const title = P.map(function (p) { return p.topic + ' ' + p.value + '%'; }).join(' · ');
+      return h('div', { className: 'dt-trend', title: title },
+        h('div', { className: 'dt-trend-head' },
+          h('span', { className: 'dt-trend-label' }, L.trend),
+          h('span', { className: 'dt-trend-num' }, last.value + '%')),
+        h('svg', { viewBox: '0 0 ' + W + ' ' + H, className: 'dt-trend-svg', role: 'img', 'aria-label': title },
+          h('path', { d: path, className: 'dt-trend-line', fill: 'none' }),
+          h('circle', { cx: PAD + (P.length - 1) * stepX, cy: y(last.value), r: 3, className: 'dt-trend-dot' })));
+    }
 
     // ---- Practice question (choice -> submit -> verdict) --------------------
     function McQuestion(q) {
@@ -483,6 +507,9 @@ window.__ModuleLoader__.load({
         : status === 'assessment' ? L.statusAssessment : L.statusLearning;
       const gaps = isArr(data.gaps) ? data.gaps.filter(function (g) { return g && isStr(g.title); }).slice(0, 5) : [];
       const plan = isArr(data.plan) ? data.plan.filter(function (p) { return p && isStr(p.step); }).slice(0, 8) : [];
+      // M3 (additive): masteryTrend points from the mastery model; plan steps
+      // may carry a `reason` — shown under the step title when present.
+      const trend = isArr(data.masteryTrend) ? data.masteryTrend.slice(0, 40) : [];
       const cards = isArr(data.flashcards) ? data.flashcards.filter(function (f) { return f && isStr(f.front) && typeof f.back === 'string'; }).slice(0, 12) : [];
       const next = isArr(data.nextActions) ? data.nextActions.filter(isStr).slice(0, 5) : [];
       const sources = isArr(data.sources) ? data.sources.filter(isStr).slice(0, 5) : [];
@@ -523,8 +550,10 @@ window.__ModuleLoader__.load({
                 DoneBox(p.done === true),
                 h('div', { className: 'dt-plan-text' },
                   h('strong', { className: 'dt-plan-step-title' }, p.step),
+                  isStr(p.reason) ? h('p', { className: 'dt-plan-step-reason' }, '依据：' + p.reason) : null,
                   isStr(p.detail) ? h('p', { className: 'dt-plan-step-detail' }, p.detail) : null));
             })), plan.length) : null,
+          trend.length > 1 ? h('div', { className: 'dt-trend-wrap' }, h(MasteryTrend, trend)) : null,
           q ? SectionCard(L.question, 'question', h(McQuestion, q)) : null,
           cards.length > 0 ? SectionCard(L.flashcards, 'flash', h(Flashcards, cards), cards.length) : null,
           next.length > 0 ? SectionCard(L.next, 'next',
@@ -752,7 +781,15 @@ window.__ModuleLoader__.load({
       '.dt-done-on{background:var(--dsw-alias-brand-primary);border-color:var(--dsw-alias-brand-primary);}',
       '.dt-done-on:after{content:"";position:absolute;left:3.5px;top:.5px;width:4px;height:8px;border:solid var(--dsw-alias-bg-base);border-width:0 1.5px 1.5px 0;transform:rotate(40deg);}',
       '.dt-plan-step-title{font-size:12px;overflow-wrap:anywhere;}',
+      '.dt-plan-step-reason{margin:2px 0 0;font-size:11px;color:var(--dsw-alias-state-warning-primary, #b45309);overflow-wrap:anywhere;}',
       '.dt-plan-step-detail{margin:2px 0 0;font-size:11.5px;color:var(--dsw-alias-label-secondary);overflow-wrap:anywhere;}',
+      '.dt-trend-wrap{margin:8px 0 0;}',
+      '.dt-trend{border:1px solid var(--dt-line);border-radius:8px;padding:8px 10px;background:var(--dsw-alias-bg-layer-1);}',
+      '.dt-trend-head{display:flex;justify-content:space-between;font-size:11px;color:var(--dsw-alias-label-secondary);}',
+      '.dt-trend-num{color:var(--dsw-alias-brand-primary);font-weight:600;}',
+      '.dt-trend-svg{width:100%;height:auto;display:block;margin-top:4px;}',
+      '.dt-trend-line{stroke:var(--dsw-alias-brand-primary);stroke-width:1.6;stroke-linejoin:round;stroke-linecap:round;}',
+      '.dt-trend-dot{fill:var(--dsw-alias-brand-primary);}',
       '.dt-q-stem{margin:2px 0 8px;font-size:12.5px;font-weight:500;overflow-wrap:anywhere;}',
       '.dt-opts{list-style:none;display:flex;flex-direction:column;gap:5px;padding:0;margin:0 0 8px;}',
       '.dt-opt-row{list-style:none;display:block;}',

@@ -22,8 +22,8 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SUITES = [
   {
     name: 'tests/host',
-    args: ['--test', 'tests/host/test-idx.mjs', 'tests/host/test-kb.mjs', 'tests/host/test-wa.mjs', 'tests/host/study-tools.test.mjs', 'tests/host/test-quiz-schema.mjs', 'tests/host/test-retriever.mjs', 'tests/host/test-store-migrate.mjs'],
-    expectPass: 147,
+    args: ['--test', 'tests/host/test-idx.mjs', 'tests/host/test-kb.mjs', 'tests/host/test-wa.mjs', 'tests/host/study-tools.test.mjs', 'tests/host/test-quiz-schema.mjs', 'tests/host/test-retriever.mjs', 'tests/host/test-store-migrate.mjs', 'tests/host/test-mastery.mjs', 'tests/host/test-planner.mjs', 'tests/host/test-topicroute.mjs'],
+    expectPass: 182,
   },
   {
     name: 'tests/integration/smoke',
@@ -44,6 +44,11 @@ const SUITES = [
     name: 'tests/integration/e2e-m2 (M2 retriever/dual-write/migration-rollback)',
     args: ['--test', 'tests/integration/e2e-m2.mjs'],
     expectPass: 10,
+  },
+  {
+    name: 'tests/integration/e2e-m3 (M3 plan/mastery/topic-routing)',
+    args: ['--test', 'tests/integration/e2e-m3.mjs'],
+    expectPass: 13,
   },
 ];
 
@@ -89,4 +94,4 @@ if (failed) {
   process.exit(1);
 }
 
-console.log('\n[gate] ✅ all suites green: host 147 pass, smoke 1 pass, e2e-17 17 steps, e2e-m1 11 steps, e2e-m2 10 steps.');
+console.log('\n[gate] ✅ all suites green: host 182 pass, smoke 1 pass, e2e-17 17 steps, e2e-m1 11 steps, e2e-m2 10 steps, e2e-m3 13 steps.');

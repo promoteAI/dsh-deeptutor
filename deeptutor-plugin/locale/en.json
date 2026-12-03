@@ -53,6 +53,7 @@
     "reviewStart": "Start review",
     "reviewPrefill": "Help me review %s",
     "reviewCopied": "Copied to clipboard:",
-    "reviewFallbackHint": "You can also paste this into the chat manually."
+    "reviewFallbackHint": "You can also paste this into the chat manually.",
+    "trend": "Mastery trend"
   }
 }

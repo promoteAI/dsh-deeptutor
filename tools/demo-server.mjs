@@ -109,6 +109,13 @@ input,textarea{width:100%;box-sizing:border-box;margin:.2rem 0}
 <fieldset><legend>最近成绩（study_review 数据源）</legend>
 <button onclick="api('GET','/api/study/last-grade')">GET /last-grade（第 6 轮新增桥接路由）</button>
 </fieldset>
+<fieldset><legend>今日计划与掌握度（M3）</legend>
+<button onclick="api('GET','/api/study/plan')">GET /plan（可解释学习计划）</button>
+<button onclick="api('GET','/api/study/mastery?trend=1')">GET /mastery?trend=1（掌握度+曲线）</button>
+<button onclick="api('POST','/api/study/topic-map',{mapping:{'勾股定理':'demo-kb'}})">写入主题映射表</button>
+<button onclick="api('GET','/api/study/topic-map')">GET /topic-map（映射表）</button>
+<button onclick="api('GET','/api/study/kb?route=' + encodeURIComponent('勾股定理'))">跨库路由检索 ?route=勾股定理</button>
+</fieldset>
 <pre id="out">等待操作…</pre>
 <script>
 const out=document.getElementById('out');
@@ -183,4 +190,5 @@ server.listen(PORT, HOST, () => {
   console.log(`[deeptutor-study-demo] promptSections=${promptSections.join(', ')}`);
   console.log(`[deeptutor-study-demo] routes=${[...registeredRoutes.keys()].join(', ')}`);
   console.log('[deeptutor-study-demo] bridge=GET /api/study/last-grade (getLastGrade via src/wa.mjs, round-6 addition)');
+console.log('[deeptutor-study-demo] M3 routes=/api/study/plan, /api/study/mastery, /api/study/topic-map, /api/study/kb?route=');
 });
