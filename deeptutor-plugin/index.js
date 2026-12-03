@@ -43,6 +43,8 @@ import {
   addDoc,
   searchDocs,
   readDoc,
+  setRetriever,
+  getRetriever,
 } from './src/kb.mjs';
 import {
   readWrongAnswers,
@@ -55,6 +57,12 @@ import {
   getLastGrade,
 } from './src/wa.mjs';
 import { validateQuiz } from './src/quiz-schema.mjs';
+import {
+  dualWriteWrongAnswer,
+  dualWriteGrade,
+  syncKbRegistryFromJSON,
+  dualWriteKbDoc,
+} from './src/dualwrite.mjs';
 
 /** Host services this plugin needs (workspaceRegistry resolves the session workspace). */
 export const inject = ['tools', 'systemPrompt', 'connection', 'workspaceRegistry'];
@@ -243,7 +251,7 @@ const studyTeach = {
     let content = '';
 
     if (kb) {
-      const results = searchDocs(workspace, kb, concept, depth === 'deep' ? 10 : 5);
+      const results = await searchDocs(workspace, kb, concept, depth === 'deep' ? 10 : 5);
       evidence = results.map((r) => ({
         file: r.file,
         snippet: r.snippet,
@@ -410,7 +418,7 @@ const studyKb = {
       case 'search': {
         if (!kb) return { ok: false, action, error: 'kb is required for search' };
         if (!args.query) return { ok: false, action, error: 'query is required for search' };
-        const results = searchDocs(workspace, kb, args.query, args.k || 5);
+        const results = await searchDocs(workspace, kb, args.query, args.k || 5);
         return { ok: true, action, data: { query: args.query, results } };
       }
       case 'file': {
@@ -595,7 +603,7 @@ function registerRoutes(ctx) {
           unlinkSync(testFile);
           writeable = true;
         } catch (_) { /* ignore */ }
-        return json(200, { writeable, studyDir, ok: writeable });
+        return json(200, { writeable, studyDir, ok: writeable, retriever: getRetriever() });
       }),
     },
     // GET  /api/study/wrong-answers — list all; ?due=1 returns only due items.
@@ -741,10 +749,15 @@ function registerRoutes(ctx) {
         // Write each wrong item to the notebook.
         for (const item of wrongItems) {
           try { addWrongAnswer(workspace, item); } catch (_) { /* ignore individual failures */ }
+          // M2 dual-write: mirror the item into SQLite (best-effort; JSON
+          // remains the source of truth during the verification period).
+          try { dualWriteWrongAnswer(workspace, item); } catch (_) { /* diagnostics only */ }
         }
 
         // Save summary for study_review.
         saveLastGrade(workspace, gradeResult);
+        // M2 dual-write: append the grade into SQLite grade_history.
+        try { dualWriteGrade(workspace, gradeResult); } catch (_) { /* diagnostics only */ }
 
         return json(200, gradeResult);
       }),
@@ -768,11 +781,13 @@ function registerRoutes(ctx) {
             case 'create': {
               if (!kb) throw new Error('kb name is required');
               const result = createRegistry(workspace, kb, body.description || '');
+              try { syncKbRegistryFromJSON(workspace); } catch (_) { /* diagnostics only */ }
               return json(200, { ok: true, action, data: result });
             }
             case 'delete': {
               if (!kb) throw new Error('kb name is required');
               const result = deleteRegistry(workspace, kb);
+              try { syncKbRegistryFromJSON(workspace); } catch (_) { /* diagnostics only */ }
               return json(200, { ok: true, action, data: result });
             }
             case 'setDefault': {
@@ -793,12 +808,16 @@ function registerRoutes(ctx) {
               if (!kb) throw new Error('kb name is required');
               if (!body.title) throw new Error('title is required');
               const result = addDoc(workspace, kb, body.title, body.content || '');
+              try {
+                dualWriteKbDoc(workspace, kb, result.slug, { title: body.title });
+                syncKbRegistryFromJSON(workspace);
+              } catch (_) { /* diagnostics only */ }
               return json(200, { ok: true, action, data: result });
             }
             case 'search': {
               if (!kb) throw new Error('kb name is required');
               const query = body.query || '';
-              const results = searchDocs(workspace, kb, query, 10);
+              const results = await searchDocs(workspace, kb, query, 10);
               return json(200, { ok: true, action, data: { kb, query, results } });
             }
             default:
@@ -823,7 +842,7 @@ function registerRoutes(ctx) {
         }
         if (searchParam && kbParam) {
           // BM25 retrieval inside one KB.
-          const results = searchDocs(workspace, kbParam, searchParam, 10);
+          const results = await searchDocs(workspace, kbParam, searchParam, 10);
           return json(200, { kb: kbParam, query: searchParam, results });
         }
         if (fileParam && kbParam) {
@@ -895,5 +914,6 @@ export function apply(ctx) {
   // Log startup confirmation (non-fatal).
   ctx.effect(() => {
     console.log(`[deeptutor-study] plugin loaded, workspace=${WORKSPACE}`);
+    console.log(`[deeptutor-study] retriever=${getRetriever()}`);
   }, 'deeptutor:study:startup');
 }

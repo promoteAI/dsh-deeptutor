@@ -115,32 +115,32 @@ describe('addDoc', () => {
 // ---------------------------------------------------------------------------
 
 describe('searchDocs', () => {
-  test('returns relevant snippets for Chinese and English queries', () => {
-    const zh = searchDocs(workspace, '物理', '傅里叶变换', 5);
+  test('returns relevant snippets for Chinese and English queries', async () => {
+    const zh = await searchDocs(workspace, '物理', '傅里叶变换', 5);
     assert.ok(zh.length >= 1);
     assert.equal(zh[0].file.endsWith('.md'), true, 'result carries the file name');
     assert.ok(zh[0].snippet.includes('傅里叶'), 'snippet contains matching text');
     assert.ok(typeof zh[0].score === 'number');
     assert.equal(zh[0].kb, '物理');
 
-    const en = searchDocs(workspace, '物理', 'Fourier transform', 5);
+    const en = await searchDocs(workspace, '物理', 'Fourier transform', 5);
     assert.ok(en.length >= 1);
     assert.ok(en[0].snippet.length > 0);
   });
 
-  test('every result carries the kb name', () => {
-    const results = searchDocs(workspace, '物理', '电磁', 5);
+  test('every result carries the kb name', async () => {
+    const results = await searchDocs(workspace, '物理', '电磁', 5);
     assert.ok(results.length >= 1);
     assert.ok(results.every((r) => r.kb === '物理'));
   });
 
-  test('no-hit query still returns baseline-ranked docs (not an error)', () => {
-    const results = searchDocs(workspace, '物理', 'zzzqqqxyzzy', 5);
+  test('no-hit query still returns baseline-ranked docs (not an error)', async () => {
+    const results = await searchDocs(workspace, '物理', 'zzzqqqxyzzy', 5);
     assert.ok(Array.isArray(results));
   });
 
-  test('unknown KB returns an empty array rather than throwing', () => {
-    assert.deepEqual(searchDocs(workspace, 'never-created-kb', 'anything', 5), []);
+  test('unknown KB returns an empty array rather than throwing', async () => {
+    assert.deepEqual(await searchDocs(workspace, 'never-created-kb', 'anything', 5), []);
   });
 });
 

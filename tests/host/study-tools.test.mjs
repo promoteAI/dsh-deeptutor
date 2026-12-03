@@ -177,14 +177,14 @@ describe('kb', () => {
     assert.throws(() => addDoc(workspace, 'nonexistent-kb', 'T', 'C'));
   });
 
-  test('searchDocs finds the added doc', () => {
-    const results = searchDocs(workspace, 'math', '傅里叶', 5);
+  test('searchDocs finds the added doc', async () => {
+    const results = await searchDocs(workspace, 'math', '傅里叶', 5);
     assert.ok(results.length >= 1);
     assert.equal(results[0].file, 'fourier-basics.md');
   });
 
-  test('searchDocs on a KB with no index returns empty array', () => {
-    const results = searchDocs(workspace, 'empty-never-created', 'anything');
+  test('searchDocs on a KB with no index returns empty array', async () => {
+    const results = await searchDocs(workspace, 'empty-never-created', 'anything');
     assert.deepEqual(results, []);
   });
 

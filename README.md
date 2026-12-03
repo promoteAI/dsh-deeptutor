@@ -7,16 +7,18 @@ DeepSeek Harness（DSH）的纯 JS 学习模式插件工作区：讲解、出题
 
 ## 一键门禁 `npm run gate`
 
-把第 6 轮验收基线（M0 固化）与 M1 扩展（讲解引用 + 出题 schema 强校验 +
-复习 topic 筛选）固化为长期资产。依次运行四个套件，任一失败或计数低于
-基线即退出非零（exit 1）：
+把第 6 轮验收基线（M0 固化）、M1 扩展（讲解引用 + 出题 schema 强校验 +
+复习 topic 筛选）与 M2 扩展（Retriever 可插拔 + SQLite 迁移/双写/回滚）
+固化为长期资产。依次运行五个套件，任一失败或计数低于基线即退出非零
+（exit 1）：
 
 | 套件 | 命令 | 基线 |
 | --- | --- | --- |
-| 宿主单测 | `node --test tests/host/*.mjs` | 118 pass |
+| 宿主单测 | `node --test tests/host/*.mjs` | 147 pass |
 | 集成冒烟 | `node --test tests/integration/smoke.mjs` | 1 pass |
 | 17 步审计 e2e | `node --test tests/integration/e2e-17.mjs` | 17 pass |
 | M1 e2e | `node --test tests/integration/e2e-m1.mjs` | 11 pass |
+| M2 e2e | `node --test tests/integration/e2e-m2.mjs` | 10 pass |
 
 ```bash
 npm run gate        # 全绿输出 [gate] ✅，退出码 0
@@ -29,11 +31,41 @@ node --test tests/host/test-idx.mjs        # BM25 索引器
 node --test tests/host/test-kb.mjs         # 知识库存储
 node --test tests/host/test-wa.mjs         # 错题本间隔复习
 node --test tests/host/test-quiz-schema.mjs # 出题 schema 强校验
+node --test tests/host/test-retriever.mjs  # 可插拔检索（M2）
+node --test tests/host/test-store-migrate.mjs # SQLite 存储 + 迁移/回滚（M2）
 node --test tests/host/study-tools.test.mjs
 node --test tests/integration/smoke.mjs    # 端到端冒烟（无 HTTP）
 node --test tests/integration/e2e-17.mjs   # 17 步审计 e2e（真实 HTTP）
 node --test tests/integration/e2e-m1.mjs   # M1 引用/校验/筛选 e2e（真实 HTTP）
+node --test tests/integration/e2e-m2.mjs   # M2 检索切换/双写/迁移回滚 e2e（真实 HTTP）
+node tests/perf/retrieval-baseline.mjs     # 检索性能基线（500 文档 p95 < 200ms）
 ```
+
+## 检索与存储（M2）
+
+**Retriever 可插拔**：统一契约 `retriever.search(kbDocs, kb, query, opts)`，
+三实现：`bm25`（默认，包装 `src/idx.mjs`）、`vector`（暴力余弦，需注入
+`opts.embed`）、`hybrid`（BM25 ∪ 向量 + RRF 融合，向量通道失败自动 BM25
+兜底）。调用方只依赖 `src/kb.mjs` 的 `searchDocs` / `src/retriever.mjs` 的
+`createRetriever`，不直接 import `idx.mjs`。切换方式：
+`DEEPTUTOR_RETRIEVER=hybrid`（环境配置）或 `setRetriever('hybrid')`（运行时）；
+嵌入生成走模型层 API（调用方注入 `embed(text)`），向量不落盘。
+`/api/study/*` 路由与 `study_*` 工具协议在切换前后完全不变。
+
+**SQLite 存储**：`src/store.mjs`（better-sqlite3，schema v3）承接错题本、
+成绩流水与知识库元数据。验证期 JSON 双写：JSON 文件（schema v2）保持
+读写事实源，grade/kb 写操作经 `src/dualwrite.mjs` 镜像进 `study.db`。
+迁移与回滚：
+
+```bash
+node tools/migrate.mjs up      # JSON v2 → SQLite（幂等，先备份 JSON）
+node tools/migrate.mjs back    # SQLite → JSON v2（幂等，删除 study.db）
+node tools/migrate.mjs status  # 查询迁移状态
+```
+
+若目标环境 better-sqlite3 原生编译不可用，运行时自动退回 JSON-only 模式
+（`store.mjs` 导入失败仅记录原因，业务路由不受影响）——这是 T-34 硬约束
+规定的降级路径，原因写入验收记录。
 
 17 步 e2e 是第 6 轮审计脚本 `audit-e2e.ps1`（16 个步骤）的 node 化长期形态，
 并补上第 17 步：第 6 轮已保存 `audit-search.json`（`action=search`）但脚本

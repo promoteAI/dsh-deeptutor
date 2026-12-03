@@ -18,7 +18,39 @@ import {
   rmSync,
 } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { buildIndex, search as bm25Search, attachRawDocs } from './idx.mjs';
+import { buildIndex, attachRawDocs } from './idx.mjs';
+import { createRetriever } from './retriever.mjs';
+
+// ---------------------------------------------------------------------------
+// Retriever (M2): the KB module depends on the pluggable retriever interface,
+// never on a concrete implementation. Default: BM25 (wraps src/idx.mjs).
+// Override with setRetriever(name) or setRetriever(instance).
+// ---------------------------------------------------------------------------
+
+let activeRetriever = createRetriever(
+  // Config-driven selection (M2): an explicit DEEPTUTOR_RETRIEVER env wins,
+  // so operators can swap implementations without touching callers. Unknown
+  // names fall back to BM25 inside createRetriever.
+  process.env.DEEPTUTOR_RETRIEVER || 'bm25',
+);
+
+/**
+ * Swap the retriever used by searchDocs. Accepts a retriever instance or a
+ * factory name ('bm25' | 'vector' | 'hybrid'). Unknown names fall back to
+ * BM25 inside createRetriever, so a bad config cannot break retrieval.
+ */
+export function setRetriever(nameOrInstance) {
+  activeRetriever =
+    nameOrInstance && typeof nameOrInstance.search === 'function'
+      ? nameOrInstance
+      : createRetriever(nameOrInstance);
+  return activeRetriever;
+}
+
+/** The retriever currently in effect. */
+export function getRetriever() {
+  return activeRetriever.name;
+}
 
 // ---------------------------------------------------------------------------
 // Filesystem helpers (atomic writes using tmp+rename)
@@ -197,13 +229,33 @@ export function addDoc(workspace, kbName, title, content) {
 }
 
 /**
- * Search a knowledge base using BM25.
+ * Read every document of a KB as {path, content}[] — the input shape the
+ * retriever interface consumes. Kept public so callers that drive a
+ * retriever directly (e.g. hybrid search with an embed fn) reuse one loader.
  */
-export function searchDocs(workspace, kbName, query, k = 5) {
+export function kbDocs(workspace, kbName) {
   const safeName = sanitizeName(kbName);
-  const index = loadIndex(workspace, safeName);
-  if (!index) return [];
-  return bm25Search(index, query, k).map((r) => ({ ...r, kb: safeName }));
+  const rawD = rawDir(workspace, safeName);
+  if (!existsSync(rawD)) return [];
+  return readdirSync(rawD)
+    .filter((f) => f.endsWith('.md'))
+    .map((f) => ({ path: f, content: readFileSync(join(rawD, f), 'utf8') }));
+}
+
+/**
+ * Search a knowledge base through the active retriever. The signature stays
+ * `(workspace, kbName, query, k)` so existing callers (tools, routes, e2e)
+ * are unaffected by the retriever swap; vector/hybrid options ride on the
+ * module-level retriever instance (setRetriever), not on this call.
+ */
+export async function searchDocs(workspace, kbName, query, k = 5) {
+  const safeName = sanitizeName(kbName);
+  const docs = kbDocs(workspace, safeName);
+  if (docs.length === 0) return [];
+  // await also passes sync results (BM25) through unchanged — the unified
+  // contract is "search may be async", so every caller must await.
+  const hits = await activeRetriever.search(docs, safeName, query, { k });
+  return hits;
 }
 
 /**
@@ -232,19 +284,6 @@ export function readDoc(workspace, kbName, file) {
 // ---------------------------------------------------------------------------
 // Internal helpers
 // ---------------------------------------------------------------------------
-
-function loadIndex(workspace, kbName) {
-  const p = indexPath(workspace, kbName);
-  const index = readJsonSafe(p);
-  if (!index) return null;
-  const rawD = rawDir(workspace, kbName);
-  if (!existsSync(rawD)) return index;
-  const docs = readdirSync(rawD)
-    .filter((f) => f.endsWith('.md'))
-    .map((f) => ({ path: f, content: readFileSync(join(rawD, f), 'utf8') }));
-  attachRawDocs(index, docs);
-  return index;
-}
 
 function rebuildIndex(workspace, kbName) {
   const rawD = rawDir(workspace, kbName);

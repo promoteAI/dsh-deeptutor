@@ -1,0 +1,28 @@
+{
+  "date": "2026-12-03T09:20:04.624Z",
+  "criterion": "p95 < 200ms @ 500 docs (BM25 reference)",
+  "docs": 500,
+  "queries": 10,
+  "benchmarks": [
+    {
+      "impl": "bm25 (retriever interface, cold docs each call)",
+      "p95Ms": 7.915,
+      "meanMs": 5.423,
+      "samples": 100
+    },
+    {
+      "impl": "bm25 (prebuilt index, legacy direct idx.mjs path)",
+      "p95Ms": 8.817,
+      "meanMs": 6.212,
+      "samples": 100
+    },
+    {
+      "impl": "hybrid (RRF, stub embed — informational)",
+      "p95Ms": 7.259,
+      "meanMs": 5.353,
+      "samples": 50
+    }
+  ],
+  "pass": true,
+  "verdict": "PASS: BM25 p95 7.915ms < 200ms over 100 queries × 500 docs"
+}

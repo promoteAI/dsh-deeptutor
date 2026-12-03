@@ -7,5 +7,23 @@
     "demo": "node tools/demo-server.mjs",
     "test": "node --test tests/host/*.mjs",
     "gate": "node tools/gate.mjs"
+  },
+  "description": "DeepSeek Harness（DSH）的纯 JS 学习模式插件工作区：讲解、出题判分、错题本 间隔复习、知识库管理，零 Python 依赖。设计与移植说明见 `docs/superpowers/specs/2026-11-26-study-mode-pure-js-design.md` 与 `deeptutor-plugin/docs/DETAIL.zh.md`。",
+  "main": "index.js",
+  "directories": {
+    "doc": "docs",
+    "test": "tests"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/promoteAI/dsh-deeptutor.git"
+  },
+  "keywords": [],
+  "bugs": {
+    "url": "https://github.com/promoteAI/dsh-deeptutor/issues"
+  },
+  "homepage": "https://github.com/promoteAI/dsh-deeptutor#readme",
+  "dependencies": {
+    "better-sqlite3": "^13.2.0"
   }
 }
