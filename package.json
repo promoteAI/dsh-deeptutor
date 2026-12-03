@@ -1,0 +1,11 @@
+{
+  "name": "dsh-deeptutor",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "demo": "node tools/demo-server.mjs",
+    "test": "node --test tests/host/*.mjs",
+    "gate": "node tools/gate.mjs"
+  }
+}

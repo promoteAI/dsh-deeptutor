@@ -29,6 +29,7 @@ import {
   saveLastGrade,
   getLastGrade,
 } from '../../deeptutor-plugin/src/wa.mjs';
+import { validateQuestion, validateQuiz } from '../../deeptutor-plugin/src/quiz-schema.mjs';
 
 // ---------------------------------------------------------------------------
 // Shared temp workspace
@@ -354,5 +355,18 @@ describe('atomic writes', () => {
     const studyDir = join(workspace, '.study');
     const entries = readdirSync(studyDir);
     assert.ok(!entries.some((f) => f.startsWith('.tmp-')), 'no tmp leftovers');
+  });
+});
+
+// ---------------------------------------------------------------------------
+// quiz-schema.mjs — smoke re-export check (full coverage: test-quiz-schema.mjs)
+// ---------------------------------------------------------------------------
+
+describe('quiz-schema module surface', () => {
+  test('validateQuestion and validateQuiz are exported and callable', () => {
+    assert.equal(typeof validateQuestion, 'function');
+    assert.equal(typeof validateQuiz, 'function');
+    assert.equal(validateQuestion({ id: 'x', stem: 's', options: ['a', 'b', 'c', 'd'], correctIndex: 0, explanation: 'e' }).ok, true);
+    assert.equal(validateQuiz(null).ok, false);
   });
 });

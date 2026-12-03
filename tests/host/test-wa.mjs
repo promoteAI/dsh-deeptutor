@@ -280,6 +280,42 @@ describe('dueToday', () => {
     const ws2 = join(workspace, 'fresh2');
     assert.deepEqual(dueToday(ws2), []);
   });
+
+  test('topic filter narrows due items by topic substring', () => {
+    const ws = join(workspace, 'due-topic');
+    const pastISO = new Date(Date.now() - 2 * DAY_MS).toISOString();
+    const rF = addWrongAnswer(ws, sampleItem({ question: 'a', topic: 'fourier' }));
+    const rE = addWrongAnswer(ws, sampleItem({ question: 'b', topic: '电磁感应' }));
+    writeWrongAnswers(ws, readWrongAnswers(ws).items.map((it) => ({ ...it, dueAt: pastISO })));
+
+    const all = dueToday(ws);
+    assert.deepEqual(new Set(all.map((it) => it.id)), new Set([rF.id, rE.id]));
+
+    assert.deepEqual(dueToday(ws, { topic: 'fourier' }).map((it) => it.id), [rF.id],
+      'english topic filter hits only the fourier item');
+    assert.deepEqual(dueToday(ws, { topic: '电磁' }).map((it) => it.id), [rE.id],
+      'cjk topic filter hits only the 电磁感应 item');
+    assert.deepEqual(dueToday(ws, { topic: 'no-such-topic' }), [],
+      'filter with no hits returns empty');
+  });
+
+  test('topic filter never resurrects mastered or future items', () => {
+    const ws = join(workspace, 'due-topic-strict');
+    const pastISO = new Date(Date.now() - 2 * DAY_MS).toISOString();
+    const futureISO = new Date(Date.now() + 2 * DAY_MS).toISOString();
+    addWrongAnswer(ws, sampleItem({ topic: 'fourier' })); // mastered later
+    addWrongAnswer(ws, sampleItem({ topic: 'fourier', question: 'future' }));
+    const items = readWrongAnswers(ws).items;
+    writeWrongAnswers(ws, items.map((it) =>
+      it.question === 'future' ? { ...it, dueAt: futureISO } : { ...it, dueAt: pastISO },
+    ));
+    // Master the first fourier item.
+    writeWrongAnswers(ws, readWrongAnswers(ws).items.map((it) =>
+      it.question === 'future' ? it : { ...it, mastered: true, masteredAt: pastISO },
+    ));
+    assert.deepEqual(dueToday(ws, { topic: 'fourier' }), [],
+      'mastered and not-yet-due items are excluded even when the topic matches');
+  });
 });
 
 // ---------------------------------------------------------------------------

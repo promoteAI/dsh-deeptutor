@@ -54,6 +54,7 @@ import {
   saveLastGrade,
   getLastGrade,
 } from './src/wa.mjs';
+import { validateQuiz } from './src/quiz-schema.mjs';
 
 /** Host services this plugin needs (workspaceRegistry resolves the session workspace). */
 export const inject = ['tools', 'systemPrompt', 'connection', 'workspaceRegistry'];
@@ -187,7 +188,9 @@ const studyTeach = {
   name: 'study_teach',
   description:
     'Explain a concept to the learner. If a knowledge base (kb) is provided, ' +
-    'search it for relevant evidence snippets and include them in the explanation. ' +
+    'search it with BM25 for relevant evidence; the returned sources ' +
+    '(kb + file + snippet + score) MUST be cited in the explanation and ' +
+    'surfaced as dashboard sources. ' +
     'Structure the output as: core conclusion → derivation steps → comparison table → common pitfalls.',
   parameters: {
     type: 'object',
@@ -216,6 +219,7 @@ const studyTeach = {
           items: {
             type: 'object',
             properties: {
+              kb: { type: 'string' },
               file: { type: 'string' },
               snippet: { type: 'string' },
               score: { type: 'number' },
@@ -247,9 +251,19 @@ const studyTeach = {
       }));
     }
 
-    content = evidence.length > 0
-      ? `Evidence from KB "${kb}" for concept "${concept}":\n${evidence.map((e, i) => `--- Snippet ${i + 1} (${e.file}, score=${e.score}) ---\n${e.snippet}`).join('\n\n')}`
-      : `No knowledge base specified or no matching evidence found for concept "${concept}". Generate an explanation based on your general knowledge.`;
+    // Tag every evidence entry with the KB so the agent can surface human-readable
+    // sources aligned with the dashboard "来源" column.
+    const taggedEvidence = evidence.map((e) => ({ ...e, kb }));
+
+    if (depth === 'brief') {
+      content = taggedEvidence.length > 0
+        ? taggedEvidence.map((e) => `[${e.kb}] ${e.file}: ${e.snippet}`).join('\n')
+        : `暂无知识库 "${kb}" 的来源摘要，请基于通用知识简要讲解 "${concept}"。`;
+    } else {
+      content = taggedEvidence.length > 0
+        ? `来源文档（来自知识库 "${kb}"）：\n${taggedEvidence.map((e, i) => `--- 来源 ${i + 1}：${e.kb}/${e.file}（score=${e.score.toFixed(4)}) ---\n${e.snippet}`).join('\n\n')}`
+        : `未指定知识库或知识库 "${kb}" 中未找到与 "${concept}" 相关的来源证据。请基于你的通用知识进行讲解。`;
+    }
 
     return {
       ok: true,
@@ -462,6 +476,8 @@ const studyReview = {
     const workspace = toolWorkspace();
     const grade = getLastGrade(workspace);
     if (!grade) return { ok: true, lastGrade: null };
+    // 统一错题解析文案格式：「正确答案：<X>；解析：<explanation>」。
+    // 模型据此转述时保持同一句式，避免每轮生成的解析风格漂移。
     return {
       ok: true,
       lastGrade: {
@@ -477,6 +493,8 @@ const studyReview = {
             userAnswer: q.userAnswer,
             correctAnswer: q.correctAnswer,
             explanation: q.explanation,
+            review:
+              `正确答案：${q.correctAnswer || '（缺失）'}；解析：${(q.explanation || '（缺失）').trim()}`,
           })),
       },
     };
@@ -494,8 +512,11 @@ quiz, review, or any form of learning support, prefer the \`study_*\` tools over
 improvising from memory.
 
 **Tools available:**
-- \`study_teach(concept, {kb?, depth?})\` — explain a concept, optionally grounding
-  the explanation in the knowledge base. Returns evidence snippets.
+- \`study_teach(concept, {kb?, depth?})\` — explain a concept grounded in the
+  knowledge base via BM25 retrieval. Returns tagged sources
+  ({kb, file, snippet, score}) that MUST be cited in your explanation —
+  attribute each claim to its source as \`[kb/file]\`, and surface the same
+  file names in the dashboard "sources" field.
 - \`study_quiz(topic, {count?, difficulty?, kb?})\` — confirm quiz parameters.
   After calling this, generate 4-option MCQs and present them inside a
   \\\`deeptutor-quiz\\\` code fence. The fence schema:
@@ -513,7 +534,11 @@ improvising from memory.
     ]
   }
   \`\`\`
-  Each question has exactly 4 options with correctIndex in [0,3].
+  Each question needs a non-empty id, stem and explanation, exactly 4
+  non-empty option strings, and correctIndex in [0,3]. Submissions that fail
+  this strict schema are rejected with HTTP 400 and a structured issues list
+  (after one automatic retry) — read the issues, fix the questions and
+  resubmit.
 - \`study_kb(action, ...)\` — manage knowledge bases (list/create/delete/add/search/file).
 - \`study_review()\` — read the latest quiz grade so you can summarize results.
 
@@ -619,8 +644,11 @@ function registerRoutes(ctx) {
         if (!workspace) return workspaceUnavailable();
         const url = new URL(request.url, 'http://localhost');
         const dueOnly = url.searchParams.get('due') === '1';
+        const topicFilter = url.searchParams.get('topic') || undefined;
         const all = readWrongAnswers(workspace);
-        const items = dueOnly ? dueToday(workspace) : all.items;
+        const items = dueOnly
+          ? dueToday(workspace, topicFilter ? { topic: topicFilter } : {})
+          : (topicFilter ? all.items.filter((it) => it.topic.includes(topicFilter)) : all.items);
         return json(200, { workspace, items, version: all.version, count: items.length });
       }),
     },
@@ -634,7 +662,40 @@ function registerRoutes(ctx) {
         const workspace = resolveRequestWorkspace(ctx, request, body);
         if (!workspace) return workspaceUnavailable();
 
-        const questions = Array.isArray(body.questions) ? body.questions : [];
+        let payload = body.quiz ?? body;
+        // Strict schema validation with one automatic retry. The retry only
+        // applies mechanical, semantics-preserving repairs (e.g. synthesizing
+        // a missing question id) reported by validateQuiz. Any issue that
+        // would change quiz meaning (option count, correctIndex range,
+        // missing stem/explanation/topic) is never auto-fixed: the caller
+        // must regenerate a conforming payload, and the route answers 400
+        // with the structured issues list instead of grading malformed input.
+        let attempt = 0;
+        let validated = null;
+        while (attempt < 2) {
+          attempt++;
+          validated = validateQuiz(payload);
+          if (validated.ok) break;
+          if (attempt >= 2) break;
+          // Retry ONLY when every issue is mechanically repairable; anything
+          // semantic (option count, correctIndex range, empty required
+          // fields) must not be "fixed" silently — fail with the issues list.
+          if (validated.repairableIssues.length === 0 || validated.repairableIssues.length !== validated.issues.length) break;
+          payload = { ...payload, questions: validated.normalized.questions };
+        }
+
+        if (!validated || !validated.ok) {
+          return json(400, {
+            ok: false,
+            error: 'quiz-schema-validation-failed',
+            issues: validated?.issues ?? ['unknown validation error'],
+            message: ` Quiz 输出未通过 schema 强校验（${validated?.issues?.length ?? 0} 项不合格）。` +
+              `请检查每个题目的 stem、options（4 项非空）、correctIndex ∈ [0,3]、explanation 必填。`,
+          });
+        }
+
+        const questions = validated.normalized.questions;
+        const quizTopic = validated.normalized.topic || '';
         const userAnswers = body.userAnswers || {}; // { [questionId]: selectedIndex }
         if (questions.length === 0) throw new Error('questions array is required');
 
@@ -652,6 +713,7 @@ function registerRoutes(ctx) {
           perQuestion.push({
             id: qId,
             stem: q.stem,
+            topic: q.topic || '',
             correct: isCorrect,
             userAnswer: selected,
             correctAnswer: q.options?.[correctIndex] || '',
@@ -661,7 +723,7 @@ function registerRoutes(ctx) {
           if (!isCorrect) {
             wrongItems.push({
               id: qId,
-              topic: q.topic || '',
+              topic: q.topic || quizTopic || '',
               question: q.stem,
               options: q.options?.slice(0, 4) || ['', '', '', ''],
               correctIndex,
@@ -732,6 +794,12 @@ function registerRoutes(ctx) {
               if (!body.title) throw new Error('title is required');
               const result = addDoc(workspace, kb, body.title, body.content || '');
               return json(200, { ok: true, action, data: result });
+            }
+            case 'search': {
+              if (!kb) throw new Error('kb name is required');
+              const query = body.query || '';
+              const results = searchDocs(workspace, kb, query, 10);
+              return json(200, { ok: true, action, data: { kb, query, results } });
             }
             default:
               throw new Error(`unknown action: ${action}`);

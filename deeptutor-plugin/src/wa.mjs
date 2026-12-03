@@ -225,11 +225,19 @@ export function gradedAnswer(workspace, itemId, correct) {
 
 /**
  * Return items whose dueAt is ≤ now (overdue or today).
+ * @param {string} workspace
+ * @param {object} [opts]
+ * @param {string} [opts.topic]  – optional topic filter (case-sensitive substring match).
+ * @returns {object[]}
  */
-export function dueToday(workspace) {
+export function dueToday(workspace, opts = {}) {
   const data = ensureData(workspace);
   const now = nowISO();
-  return data.items.filter((it) => !it.mastered && it.dueAt <= now);
+  let items = data.items.filter((it) => !it.mastered && it.dueAt <= now);
+  if (opts.topic) {
+    items = items.filter((it) => it.topic.includes(opts.topic));
+  }
+  return items;
 }
 
 // ---------------------------------------------------------------------------

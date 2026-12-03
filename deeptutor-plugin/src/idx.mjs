@@ -143,10 +143,13 @@ export function search(index, query, k = 5) {
   for (const token of queryTokens) {
     const postings = index.terms[token];
     if (!postings) continue;
+    // Document frequency: number of docs containing the term (NOT the
+    // per-doc tf — using tf as df drove IDF negative for common terms).
+    const df = Object.keys(postings).length;
+    const idf = Math.log(1 + (numDocs - df + 0.5) / (df + 0.5));
     for (const [docId, info] of Object.entries(postings)) {
       const dl = index.docs[docId]?.length ?? 0;
       const tf = info.count;
-      const idf = Math.log(1 + (numDocs - info.count + 0.5) / (info.count + 0.5));
       const bf = (K1 + 1) * tf / (K1 * (1 - B + B * dl / avgDL) + tf);
       scores[docId] = (scores[docId] || 0) + idf * bf;
     }
