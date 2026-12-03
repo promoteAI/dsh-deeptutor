@@ -1,0 +1,21 @@
+# C1 驱动命令与逐条观察（demo-server @ 127.0.0.1:18910，交付分支源码）
+
+POST /api/study/kb {action:'create',kb:'math-kb'} / {action:'create',kb:'signal-kb'}  → 200
+POST /api/study/kb {action:'add', kb:'math-kb',  title:'勾股定理', ...}               → 200
+POST /api/study/kb {action:'add', kb:'signal-kb', title:'傅里叶变换', ...}            → 200
+POST /api/study/grade {3 题混合测验, userAnswers:{acc-q1:0, acc-q2:0, acc-q3:2}}
+  → 200  score 1/3  wrongCount 2  masteryUpdated 3
+POST /api/study/wrong-answers {action:'practice', id:'acc-q2'}                        → 200
+
+GET /api/study/plan → 200  steps: 5
+
+  [teach] 傅里叶变换 · 掌握度 40/100，1 道错题 (acc-q3)；讲解引用来自 signal-kb（关键词命中（signal-kb 得分 1，含 1 篇文档标题命中）） · ids=["acc-q3"] · kb=signal-kb · src=signal-kb/傅里叶变换.md
+  [teach] 勾股定理 · 掌握度 48/100，1 道错题 (acc-q2)，1 道今日到期；讲解引用来自 math-kb（关键词命中（math-kb 得分 1，含 1 篇文档标题命中）） · ids=["acc-q2"] · kb=math-kb · src=math-kb/勾股定理.md
+  [quiz] 傅里叶变换 · 围绕「傅里叶变换」出题：掌握度 40/100，1 道历史错题 (acc-q3) · ids=["acc-q3"]
+  [quiz] 勾股定理 · 围绕「勾股定理」出题：掌握度 48/100，1 道历史错题 (acc-q2) · ids=["acc-q2"]
+  [review] 勾股定理 · 间隔复习到期：1 道题今日到期 (acc-q2)，答错重置 1 天间隔，答对进阶 · ids=["acc-q2"]
+
+观察：五步全部携带可解释依据；id（acc-q2/acc-q3）、数值（40/48）、
+库与文件名（signal-kb/傅里叶变换.md、math-kb/勾股定理.md）均为同一会话
+内真实操作产物；teach 步引用只来自路由命中的库；review 仅含 practice
+拉入到期池的 acc-q2。零编造。

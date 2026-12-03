@@ -1,0 +1,58 @@
+{
+  "title": "M3 教学闭环深化：学习路径 + 掌握度模型（T-35）",
+  "scenario": "coding",
+  "surface": "web",
+  "plan": [
+    {
+      "id": "bca89327-b278-4182-885a-4f1ce5f13017",
+      "title": "M3 学习系统升级：今日计划可解释、掌握度真实、错题记录不受影响",
+      "method": "在真实 demo-server（交付分支插件 apply() 挂载的 /api/study/* 路由）上模拟一个学习者的完整下午：建两个知识库（math-kb/signal-kb）→ 做一份 3 题混合测验（1 对 2 错）→ 把一道错题拉入今日复习池 → 以学习者视角打开 GET /api/study/plan 与 GET /api/study/mastery?trend=1，逐条追问「这一步为什么排在这里？依据是真的吗？」→ 核对错题本记录是否与升级前完全同构。",
+      "expected": "学习者看到的今日计划只有 5 步（讲解→出题→复习），每一步的「依据」都能对应到自己刚做过的真实题目 id 与真实掌握度分数，讲解步骤引用的来源文档是知识库里真实存在的文件；掌握度曲线与自己答题的对错顺序一一对应（答对涨分、答错跌分，数值可手工重算）；错题本里的每条记录字段与升级前一致（多出来的掌握度数据在独立文件里，没有塞进错题记录）；老版本聊天面板的 dashboard 围栏照常渲染。",
+      "surface": "web",
+      "requiredEvidence": [
+        "text",
+        "markdown"
+      ]
+    }
+  ],
+  "cases": [
+    {
+      "id": "bca89327-b278-4182-885a-4f1ce5f13017",
+      "surface": "web",
+      "status": "pass",
+      "observation": "以学习者视角核验（真实 demo-server 会话：判分 acc-q1 对 / acc-q2 错 / acc-q3 错，practice acc-q2 之后）：真实 demo-server 上完整闭环后，/api/study/plan 返回 5 步可解释计划：[teach] 傅里叶变换·掌握度 40/100·1 道错题 (acc-q3)·讲解引用来自 signal-kb（关键词命中）·引用 signal-kb/傅里叶变换.md；[teach] 勾股定理·掌握度 48/100·1 道错题 (acc-q2)·1 道今日到期·引用 math-kb/勾股定理.md；[quiz]×2 引用各自主题的历史错题 id 与掌握度；[review] 勾股定理仅含 practice 拉入到期池的 acc-q2。全部 id（acc-q2/acc-q3）、数值（40/48）、库与文件名均来自本场景刚发生的真实操作，零编造。掌握度复算（公式的本地可复算性）：mastery?trend=1 分数 傅里叶变换=40（50−10）、勾股定理=48（50→60 对→48 错）与手工复算一致，trend 按历史顺序三点；独立文件 .study/mastery.json 为 version 1 信封 {topics, history}，无任何 schema v2 字段混入。围栏向后兼容：判分后的 wrong-answers.json 保持 version 2 与 13 字段条目（M3 零增删），新数据落独立文件；客户端 Dashboard 对 plan.reason / masteryTrend 的渲染分支全部以字段存在为条件，旧 payload 渲染不变。。gate：npm run gate 六套件全绿退出码 0：host 182 pass（M2 时 147 + M3 新增 35：test-mastery 16、test-planner 11、test-topicroute 8）、smoke 1 pass、e2e-17 17 pass、e2e-m1 11 pass、e2e-m2 10 pass（既有计数与 M2 基线完全一致——第 6 轮基线无回归）、e2e-m3 13 pass（新增，真实 HTTP 走 demo-server）。最终行：[gate] ✅ all suites green: host 182 pass, smoke 1 pass, e2e-17 17 steps, e2e-m1 11 steps, e2e-m2 10 steps, e2e-m3 13 steps.（门禁旁证：）",
+      "evidence": [
+        {
+          "description": "完整计划 JSON（含全部 reason/basis 字段），由真实 demo-server 会话产出",
+          "type": "markdown",
+          "path": "assets/c1-plan.md"
+        },
+        {
+          "description": "驱动命令与逐条观察结果（teach/quiz/review 五步的依据行）",
+          "type": "text",
+          "path": "assets/c1-drive-output.txt"
+        },
+        {
+          "description": "API 返回的 scores+trend（与手工复算对照：40/48、trend 三点）",
+          "type": "markdown",
+          "path": "assets/c2-mastery.md"
+        },
+        {
+          "description": "独立数据文件 .study/mastery.json 原文（version 1 信封 + history 轨迹）",
+          "type": "markdown",
+          "path": "assets/c2-mastery-file.md"
+        },
+        {
+          "description": "判分后的 wrong-answers.json（schema v2 全字段保持，向后兼容证据）",
+          "type": "markdown",
+          "path": "assets/c3-wrong-answers.md"
+        },
+        {
+          "description": "npm run gate 完整终端输出（六套件逐项 ok + 最终全绿行）",
+          "type": "text",
+          "path": "assets/c4-gate.txt"
+        }
+      ]
+    }
+  ]
+}

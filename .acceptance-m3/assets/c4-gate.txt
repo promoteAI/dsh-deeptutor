@@ -1,0 +1,91 @@
+npm notice run dsh-deeptutor@1.0.0 gate
+npm notice run node tools/gate.mjs
+
+=== [gate] tests/host (expect 182 pass) ===
+▶ persistence
+  ✔ writes are atomic (no .tmp- files left behind) (0.8746ms)
+  ✔ the on-disk JSON is schema v2 and matches what the API returns (10.3637ms)
+✔ persistence (11.7226ms)
+ℹ tests 182
+ℹ suites 40
+ℹ pass 182
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1195.6797
+[gate] ok tests/host: 182 pass
+
+=== [gate] tests/integration/smoke (expect 1 pass) ===
+✔ study mode end-to-end smoke (216.0508ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 402.1145
+[gate] ok tests/integration/smoke: 1 pass
+
+=== [gate] tests/integration/e2e-17 (audit 17-step) (expect 17 pass) ===
+✔ step 14 last-grade: study_review data source serves the saved grade (6.3253ms)
+✔ step 15 unknown-404: unmatched route answers JSON 404 (14.6777ms)
+✔ step 16 demo-page: GET / serves the operator demo HTML (15.289ms)
+✔ step 17 kb-search-post: action=search body probe works (17th step made true) (6.1578ms)
+ℹ tests 17
+ℹ suites 0
+ℹ pass 17
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 635.1486
+[gate] ok tests/integration/e2e-17 (audit 17-step): 17 pass
+
+=== [gate] tests/integration/e2e-m1 (M1 citation/quiz-schema/topic-filter) (expect 11 pass) ===
+✔ M1-B7 retry path: corrected resubmission of a previously rejected payload grades (37.1299ms)
+✔ M1-B8 rejections persist nothing to the notebook (22.4436ms)
+✔ M1-C1 due queue accepts a topic filter parameter (51.4706ms)
+✔ M1-C2 due queue topic filter miss returns empty without error (12.1645ms)
+ℹ tests 11
+ℹ suites 0
+ℹ pass 11
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 689.3283
+[gate] ok tests/integration/e2e-m1 (M1 citation/quiz-schema/topic-filter): 11 pass
+
+=== [gate] tests/integration/e2e-m2 (M2 retriever/dual-write/migration-rollback) (expect 10 pass) ===
+✔ M2 e2e: SQLite migration + dual-write + rollback (168.0317ms)
+▶ M2 e2e: retriever swap keeps the route/protocol surface identical
+  ✔ health reports retriever=hybrid; routes and shapes unchanged (46.6095ms)
+✔ M2 e2e: retriever swap keeps the route/protocol surface identical (449.8822ms)
+ℹ tests 10
+ℹ suites 3
+ℹ pass 10
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1312.9501
+[gate] ok tests/integration/e2e-m2 (M2 retriever/dual-write/migration-rollback): 10 pass
+
+=== [gate] tests/integration/e2e-m3 (M3 plan/mastery/topic-routing) (expect 13 pass) ===
+  ✔ step 9: study_plan tool and study_mastery tool answer via demo bridge (29.9344ms)
+  ✔ step 10: dashboard fence contract — new fields only additive (route data check) (27.3102ms)
+  ✔ step 11: no-workspace route still 503s (registry contract untouched) (2.3976ms)
+✔ M3 e2e: mastery + plan + cross-KB routing over real HTTP (528.8901ms)
+ℹ tests 13
+ℹ suites 1
+ℹ pass 13
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 884.9117
+[gate] ok tests/integration/e2e-m3 (M3 plan/mastery/topic-routing): 13 pass
+
+[gate] ✅ all suites green: host 182 pass, smoke 1 pass, e2e-17 17 steps, e2e-m1 11 steps, e2e-m2 10 steps, e2e-m3 13 steps.
