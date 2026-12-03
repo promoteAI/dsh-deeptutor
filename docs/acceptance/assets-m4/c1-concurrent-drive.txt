@@ -1,0 +1,300 @@
+
+### sa create kb
+{
+  "status": 200,
+  "json": {
+    "ok": true,
+    "action": "create",
+    "data": {
+      "name": "m4-math",
+      "createdAt": "2026-12-03T12:13:33.159Z"
+    }
+  }
+}
+
+### sa add doc
+{
+  "status": 200,
+  "json": {
+    "ok": true,
+    "action": "add",
+    "data": {
+      "ok": true,
+      "path": "E:\\workspace\\dsh-deeptutor\\.tmp-acc-ws\\sessions\\sa\\.study\\kb\\m4-math\\raw\\勾股定理.md",
+      "slug": "勾股定理"
+    }
+  }
+}
+
+### sb create kb
+{
+  "status": 200,
+  "json": {
+    "ok": true,
+    "action": "create",
+    "data": {
+      "name": "m4-signal",
+      "createdAt": "2026-12-03T12:13:33.181Z"
+    }
+  }
+}
+
+### sb add doc
+{
+  "status": 200,
+  "json": {
+    "ok": true,
+    "action": "add",
+    "data": {
+      "ok": true,
+      "path": "E:\\workspace\\dsh-deeptutor\\.tmp-acc-ws\\sessions\\sb\\.study\\kb\\m4-signal\\raw\\傅里叶变换.md",
+      "slug": "傅里叶变换"
+    }
+  }
+}
+
+### sa grade (concurrent)
+{
+  "status": 200,
+  "json": {
+    "score": 1,
+    "total": 2,
+    "wrongCount": 1,
+    "perQuestion": [
+      {
+        "id": "accm4a1",
+        "stem": "勾股 第 1 题",
+        "topic": "勾股",
+        "correct": true,
+        "userAnswer": 1,
+        "correctAnswer": "乙",
+        "explanation": "解释一"
+      },
+      {
+        "id": "accm4a2",
+        "stem": "勾股 第 2 题",
+        "topic": "勾股",
+        "correct": false,
+        "userAnswer": 0,
+        "correctAnswer": "丙",
+        "explanation": "解释二"
+      }
+    ],
+    "wrongItems": [
+      {
+        "id": "accm4a2",
+        "topic": "勾股",
+        "question": "勾股 第 2 题",
+        "options": [
+          "甲",
+          "乙",
+          "丙",
+          "丁"
+        ],
+        "correctIndex": 2,
+        "userAnswer": 0,
+        "correctAnswer": "丙",
+        "explanation": "解释二"
+      }
+    ],
+    "masteryUpdated": 2
+  }
+}
+
+### sb grade (concurrent)
+{
+  "status": 200,
+  "json": {
+    "score": 0,
+    "total": 2,
+    "wrongCount": 2,
+    "perQuestion": [
+      {
+        "id": "accm4b1",
+        "stem": "傅里叶 第 1 题",
+        "topic": "傅里叶",
+        "correct": false,
+        "userAnswer": 2,
+        "correctAnswer": "乙",
+        "explanation": "解释一"
+      },
+      {
+        "id": "accm4b2",
+        "stem": "傅里叶 第 2 题",
+        "topic": "傅里叶",
+        "correct": false,
+        "userAnswer": 0,
+        "correctAnswer": "丙",
+        "explanation": "解释二"
+      }
+    ],
+    "wrongItems": [
+      {
+        "id": "accm4b1",
+        "topic": "傅里叶",
+        "question": "傅里叶 第 1 题",
+        "options": [
+          "甲",
+          "乙",
+          "丙",
+          "丁"
+        ],
+        "correctIndex": 1,
+        "userAnswer": 2,
+        "correctAnswer": "乙",
+        "explanation": "解释一"
+      },
+      {
+        "id": "accm4b2",
+        "topic": "傅里叶",
+        "question": "傅里叶 第 2 题",
+        "options": [
+          "甲",
+          "乙",
+          "丙",
+          "丁"
+        ],
+        "correctIndex": 2,
+        "userAnswer": 0,
+        "correctAnswer": "丙",
+        "explanation": "解释二"
+      }
+    ],
+    "masteryUpdated": 2
+  }
+}
+
+### sa notebook
+{
+  "status": 200,
+  "json": {
+    "workspace": "E:\\workspace\\dsh-deeptutor\\.tmp-acc-ws\\sessions\\sa",
+    "items": [
+      {
+        "id": "accm4a2",
+        "topic": "勾股",
+        "question": "勾股 第 2 题",
+        "options": [
+          "甲",
+          "乙",
+          "丙",
+          "丁"
+        ],
+        "correctIndex": 2,
+        "userAnswer": 0,
+        "correctAnswer": "丙",
+        "explanation": "解释二",
+        "wrongAt": "2026-12-03T12:13:33.204Z",
+        "dueAt": "2026-12-04T12:13:33.204Z",
+        "mastered": false,
+        "masteredAt": null,
+        "intervalDays": 1
+      }
+    ],
+    "version": 2,
+    "count": 1
+  }
+}
+
+### sb notebook
+{
+  "status": 200,
+  "json": {
+    "workspace": "E:\\workspace\\dsh-deeptutor\\.tmp-acc-ws\\sessions\\sb",
+    "items": [
+      {
+        "id": "accm4b1",
+        "topic": "傅里叶",
+        "question": "傅里叶 第 1 题",
+        "options": [
+          "甲",
+          "乙",
+          "丙",
+          "丁"
+        ],
+        "correctIndex": 1,
+        "userAnswer": 2,
+        "correctAnswer": "乙",
+        "explanation": "解释一",
+        "wrongAt": "2026-12-03T12:13:33.209Z",
+        "dueAt": "2026-12-04T12:13:33.209Z",
+        "mastered": false,
+        "masteredAt": null,
+        "intervalDays": 1
+      },
+      {
+        "id": "accm4b2",
+        "topic": "傅里叶",
+        "question": "傅里叶 第 2 题",
+        "options": [
+          "甲",
+          "乙",
+          "丙",
+          "丁"
+        ],
+        "correctIndex": 2,
+        "userAnswer": 0,
+        "correctAnswer": "丙",
+        "explanation": "解释二",
+        "wrongAt": "2026-12-03T12:13:33.211Z",
+        "dueAt": "2026-12-04T12:13:33.211Z",
+        "mastered": false,
+        "masteredAt": null,
+        "intervalDays": 1
+      }
+    ],
+    "version": 2,
+    "count": 2
+  }
+}
+
+### 12-concurrent statuses
+[
+  200,
+  200,
+  200,
+  200,
+  200,
+  200,
+  200,
+  200,
+  200,
+  200,
+  200,
+  200
+]
+
+### race notebook count
+12
+
+### sa mastery
+{
+  "status": 200,
+  "json": {
+    "ok": true,
+    "scores": [
+      {
+        "topic": "勾股",
+        "mastery": 48,
+        "updates": 2,
+        "updatedAt": "2026-12-03T12:13:33.205Z"
+      }
+    ]
+  }
+}
+
+### sb mastery
+{
+  "status": 200,
+  "json": {
+    "ok": true,
+    "scores": [
+      {
+        "topic": "傅里叶",
+        "mastery": 32,
+        "updates": 2,
+        "updatedAt": "2026-12-03T12:13:33.212Z"
+      }
+    ]
+  }
+}

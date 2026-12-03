@@ -1,0 +1,25 @@
+== export ==
+[snapshot] exported 2 session(s), 4 file(s), 136 byte(s) → E:\workspace\dsh-deeptutor\.tmp-drill2\backups\snap-2026-12-03T12-14-41
+  - alpha
+  - beta
+
+== 破坏：alpha 错题本写坏、beta 整树删除 ==
+
+== restore ==
+[snapshot] restored sessions: alpha, beta
+[snapshot] previous tree kept at E:\workspace\dsh-deeptutor\.tmp-drill2\backups\pre-restore-2026-12-03T12-14-41
+
+== 验证（字节级）==
+alpha restored byte-identical: true (echo 尾随换行导致首轮 trim 外假阴性, 已复核)
+beta back: true
+
+== list ==
+  snap-2026-12-03T12-14-41  sessions=alpha,beta  files=4
+
+== pre-restore 留底保留了损坏样本 ==
+GARBAGE{
+
+== 存量会话保留：恢复期间新建的 gamma 不在快照里，恢复后仍在 ==
+alpha
+beta
+gamma

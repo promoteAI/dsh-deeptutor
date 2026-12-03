@@ -32,6 +32,9 @@ const BASE = `http://127.0.0.1:${PORT}`;
 const PLUGIN_ROOT = join(ROOT, 'deeptutor-plugin');
 
 let workspace;
+// M4: the demo server lays workspaces out as a session tree; the e2e
+// drives the implicit default session.
+const sessionWs = () => join(workspace, 'sessions', 'default');
 let server;
 let serverLogs = '';
 
@@ -67,7 +70,7 @@ after(async () => {
 
 function storeClose() {
   // release the WAL handles this process opened during dual-write assertions
-  return import('../../deeptutor-plugin/src/store.mjs').then((s) => s.closeStore(workspace));
+  return import('../../deeptutor-plugin/src/store.mjs').then((s) => s.closeStore(sessionWs()));
 }
 
 async function api(method, path, body) {
@@ -139,7 +142,7 @@ describe('M2 e2e: SQLite migration + dual-write + rollback', () => {
     assert.equal(status, 200);
     assert.equal(json.score, 1);
     assert.equal(json.wrongCount, 1);
-    const wa = JSON.parse(readFileSync(join(workspace, '.study', 'wrong-answers.json'), 'utf8'));
+    const wa = JSON.parse(readFileSync(join(sessionWs(), '.study', 'wrong-answers.json'), 'utf8'));
     assert.equal(wa.version, 2);
     assert.equal(wa.items.length, 1);
     assert.equal(wa.items[0].id, 'p72');
@@ -148,10 +151,10 @@ describe('M2 e2e: SQLite migration + dual-write + rollback', () => {
 
   test('step 8: migrate JSON → SQLite; counts match; status records dual-write', async () => {
     const m = await import('../../deeptutor-plugin/src/migrate.mjs');
-    const result = m.migrateToSQLite(workspace);
+    const result = m.migrateToSQLite(sessionWs());
     assert.equal(result.migrated, true);
     assert.equal(result.items, 1);
-    const status = m.migrationStatus(workspace);
+    const status = m.migrationStatus(sessionWs());
     assert.equal(status.migrated, true);
     assert.equal(status.json_dual_write, true);
     assert.equal(status.items, 1);
@@ -162,29 +165,29 @@ describe('M2 e2e: SQLite migration + dual-write + rollback', () => {
     assert.equal(status, 200);
 
     // JSON (source of truth) has both items
-    const wa = JSON.parse(readFileSync(join(workspace, '.study', 'wrong-answers.json'), 'utf8'));
+    const wa = JSON.parse(readFileSync(join(sessionWs(), '.study', 'wrong-answers.json'), 'utf8'));
     assert.equal(wa.items.length, 2);
 
     // SQLite mirrors both, same ids
     const s = await import('../../deeptutor-plugin/src/store.mjs');
-    const db = s.openStore(workspace);
+    const db = s.openStore(sessionWs());
     const dbItems = s.readWrongAnswers(db);
-    s.closeStore(workspace);
+    s.closeStore(sessionWs());
     assert.equal(dbItems.length, 2);
     assert.deepEqual(dbItems.map((i) => i.id).sort(), ['p72', 'p91']);
 
     // grade history row appended
-    const db2 = s.openStore(workspace);
+    const db2 = s.openStore(sessionWs());
     assert.ok(s.lastGrade(db2) != null, 'grade_history row present');
-    s.closeStore(workspace);
+    s.closeStore(sessionWs());
   });
 
   test('step 10: SQLite readback preserves every schema-v2 field', async () => {
     const s = await import('../../deeptutor-plugin/src/store.mjs');
-    const db = s.openStore(workspace);
+    const db = s.openStore(sessionWs());
     const dbItem = s.readWrongAnswers(db).find((i) => i.id === 'p72');
-    s.closeStore(workspace);
-    const jsonItem = JSON.parse(readFileSync(join(workspace, '.study', 'wrong-answers.json'), 'utf8')).items.find((i) => i.id === 'p72');
+    s.closeStore(sessionWs());
+    const jsonItem = JSON.parse(readFileSync(join(sessionWs(), '.study', 'wrong-answers.json'), 'utf8')).items.find((i) => i.id === 'p72');
     assert.deepEqual(Object.keys(dbItem).sort(), Object.keys(jsonItem).sort());
     assert.deepEqual(dbItem, jsonItem);
   });
@@ -192,13 +195,13 @@ describe('M2 e2e: SQLite migration + dual-write + rollback', () => {
   test('step 11: rollback → study.db gone, JSON intact with the v2 field set', async () => {
     const m = await import('../../deeptutor-plugin/src/migrate.mjs');
     const s = await import('../../deeptutor-plugin/src/store.mjs');
-    s.closeStore(workspace); // release this process's handle (server holds its own)
-    const result = m.rollbackToJSON(workspace);
+    s.closeStore(sessionWs()); // release this process's handle (server holds its own)
+    const result = m.rollbackToJSON(sessionWs());
     assert.equal(result.rolledBack, true);
     assert.equal(result.items, 2);
-    assert.ok(!existsSync(s.dbPathFor(workspace)), 'study.db removed after rollback');
+    assert.ok(!existsSync(s.dbPathFor(sessionWs())), 'study.db removed after rollback');
 
-    const wa = JSON.parse(readFileSync(join(workspace, '.study', 'wrong-answers.json'), 'utf8'));
+    const wa = JSON.parse(readFileSync(join(sessionWs(), '.study', 'wrong-answers.json'), 'utf8'));
     assert.equal(wa.version, 2);
     assert.equal(wa.items.length, 2);
     const expected = Object.keys(wa.items[0]).sort();

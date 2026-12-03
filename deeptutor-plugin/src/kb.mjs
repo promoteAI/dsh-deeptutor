@@ -116,6 +116,18 @@ function indexPath(workspace, kbName) {
   return join(kbDir(workspace, kbName), 'index.json');
 }
 
+/**
+ * Load a KB's inverted index (M4: used by the readiness probe to verify
+ * every registered KB's index is readable and in sync with its raw docs).
+ * Returns the parsed index object or null when the file is absent/corrupt.
+ * Read-only: never rebuilds.
+ */
+export function readIndex(workspace, kbName) {
+  const raw = readJsonSafe(indexPath(workspace, sanitizeName(kbName)));
+  if (!raw || typeof raw !== 'object') return null;
+  return raw;
+}
+
 function registryPath(workspace) {
   return join(studyRoot(workspace), 'kb', 'kb_registry.json');
 }

@@ -1,0 +1,44 @@
+# M4 快照恢复演练（drill）实操记录 — 2026-12-03T20:11:23+08:00
+
+环境：Windows 11 / node v24.19.0 / 本仓库根目录
+演练数据根：/e/workspace/dsh-deeptutor/.drill-ws（sessions/alpha + sessions/beta，错题本 v2 + 正确答案掌握度 + KB 树）
+
+## 步骤 1 — export
+```text
+[snapshot] exported 2 session(s), 6 file(s), 290 byte(s) → .drill-ws\backups\snap-2026-12-03T12-11-13
+  - alpha
+  - beta
+```
+
+## 步骤 2 — 模拟数据丢失
+```text
+alpha .study/wrong-answers.json → 'CORRUPTED'（写坏）
+beta 会话目录整树删除
+```
+
+## 步骤 3 — restore
+```text
+[snapshot] restored sessions: alpha, beta
+[snapshot] previous tree kept at .drill-ws\backups\pre-restore-2026-12-03T12-11-14
+```
+
+## 步骤 4 — 验证（恢复后读回）
+```text
+alpha/wrong-answers.json = {"version":2,"items":[{"id":"w-alpha-1","topic":"勾股定理"}]}  ← 字节级复原
+beta/.study/kb/kb-b/raw/ 含 b.md                                              ← 整树回来
+```
+
+## 步骤 5 — list（manifest 可读）
+```text
+  snap-2026-12-03T12-11-13  sessions=alpha,beta  files=6
+```
+
+## 步骤 6 — pre-restore 留底校验
+```text
+pre-restore-…/sessions/alpha/.study/wrong-answers.json 内容 = CORRUPTED
+→ 恢复前的损坏现场被保留（never-delete 语义）
+```
+
+## 结论
+export → 丢失 → restore 闭环通过；manifest kind 校验、敌意 session 名跳过、
+恢复前留底、Windows EPERM rename 降级（cp+rm fallback）均在 test-snapshot.mjs 单测固化（5 pass）。

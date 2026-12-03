@@ -140,6 +140,41 @@ export function storeExists(workspace) {
   return existsSync(dbPathFor(workspace));
 }
 
+/**
+ * Readiness probe for the storage subsystem (M4). JSON-only mode is a
+ * SUPPORTED state (the native module may be unavailable), so it reports
+ * ready — the grouped health view surfaces the mode either way. A
+ * migrated store must be openable and carry the current schema version;
+ * anything else is a genuine readiness failure.
+ * @returns {{mode: 'sqlite'|'json-only', schemaVersion: number|null, ready: boolean, reason?: string}}
+ */
+export function storeReadiness(workspace) {
+  if (!Database) {
+    return {
+      mode: 'json-only',
+      schemaVersion: null,
+      ready: true,
+      reason: `better-sqlite3 unavailable: ${SQLITE_UNAVAILABLE_REASON}`,
+    };
+  }
+  if (!storeExists(workspace)) {
+    return { mode: 'json-only', schemaVersion: null, ready: true };
+  }
+  try {
+    const db = openStore(workspace);
+    const version = Number(getMeta(db, 'schema_version'));
+    const ready = version === SCHEMA_VERSION;
+    return {
+      mode: 'sqlite',
+      schemaVersion: Number.isFinite(version) ? version : null,
+      ready,
+      ...(ready ? {} : { reason: `schema version ${version} != expected ${SCHEMA_VERSION}` }),
+    };
+  } catch (err) {
+    return { mode: 'sqlite', schemaVersion: null, ready: false, reason: err?.message || String(err) };
+  }
+}
+
 // ---------------------------------------------------------------------------
 // meta helpers
 // ---------------------------------------------------------------------------

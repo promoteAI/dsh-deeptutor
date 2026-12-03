@@ -43,6 +43,7 @@ import {
   addDoc,
   searchDocs,
   readDoc,
+  readIndex,
   setRetriever,
   getRetriever,
 } from './src/kb.mjs';
@@ -66,6 +67,15 @@ import {
 import { recordOutcome, recordOutcomes, topicScores, masteryTrend, readMastery } from './src/mastery.mjs';
 import { buildTodayPlan, currentTopicMapping } from './src/planner.mjs';
 import { routeTopic, readTopicMapping, setTopicMapping, TOPIC_MAP_FILE } from './src/topicroute.mjs';
+// M4: per-workspace write serialization + session isolation helpers.
+// Every read-modify-write route body runs inside withWorkspaceLock so two
+// concurrent requests on the same workspace strictly serialize instead of
+// losing updates (last-writer-wins); different workspaces keep running in
+// parallel. resolveWorkspaceDir re-checks containment so no route handler
+// can touch a path outside its resolved workspace.
+import { withWorkspaceLock } from './src/queue.mjs';
+import { resolveWorkspaceDir } from './src/sessions.mjs';
+import * as store from './src/store.mjs';
 
 /** Host services this plugin needs (workspaceRegistry resolves the session workspace). */
 export const inject = ['tools', 'systemPrompt', 'connection', 'workspaceRegistry'];
@@ -165,6 +175,12 @@ function workspaceList(ctx) {
  * ?workspaceId=/body.workspaceId match first, then the first registered
  * workspace. A genuinely empty/unreadable registry yields null so the handler
  * answers 503 workspace-unavailable (routes never fall back to the cwd).
+ *
+ * M4 isolation rule: an EXPLICIT id that is not registered yields null as
+ * well — silently serving the first workspace would cross session data
+ * (the exact bug M4 exists to prevent). Unknown sessions must be created
+ * by the host registry first (the demo server creates per-request via its
+ * own session endpoints; the DSH host assigns them per conversation).
  */
 function resolveRequestWorkspace(ctx, request, body) {
   const list = workspaceList(ctx);
@@ -173,9 +189,10 @@ function resolveRequestWorkspace(ctx, request, body) {
     id = new URL(request.url).searchParams.get('workspaceId') || undefined;
   } catch { id = undefined; }
   if (!id && body && typeof body.workspaceId === 'string') id = body.workspaceId;
-  if (id) {
+  if (id !== undefined) {
     const match = list.find((w) => w.id === id);
     if (match?.path) return match.path;
+    return null; // explicit id but no such session — never fall back
   }
   return list[0]?.path ?? null;
 }
@@ -754,7 +771,77 @@ function registerRoutes(ctx) {
           unlinkSync(testFile);
           writeable = true;
         } catch (_) { /* ignore */ }
-        return json(200, { writeable, studyDir, ok: writeable, retriever: getRetriever() });
+
+        // M4 readiness components — each answers ready/degraded independently:
+        //   liveness   process alive (the handler itself ran); never gates the
+        //              orchestrator restart decision on storage trouble.
+        //   storage    .study/ exists AND a probe file round-trips (write+delete).
+        //   sqlite     study.db migrated (or JSON-only fallback, which is a
+        //              supported mode, not a failure: reason reported, ready=true).
+        //   index      every registered KB's inverted index is loadable and the
+        //              raw doc count matches the index's numDocs — a KB whose
+        //              index.json is missing/corrupt/stale reads degraded.
+        const storage = { ready: writeable, studyDir };
+        if (!writeable) storage.reason = 'write probe failed on .study/';
+
+        let sqlite = { ready: true, mode: store.storeExists?.(workspace) ? 'sqlite' : 'json-only' };
+        try {
+          const dbReady = store.storeReadiness(workspace);
+          sqlite = { ready: dbReady.ready, mode: dbReady.mode, schemaVersion: dbReady.schemaVersion };
+          if (dbReady.reason) sqlite.reason = dbReady.reason;
+          if (!dbReady.ready) sqlite.reason = dbReady.reason || 'sqlite not ready';
+        } catch (err) {
+          sqlite = { ready: false, mode: 'unavailable', reason: err?.message || String(err) };
+        }
+
+        const kbs = [];
+        let indexed = 0;
+        let indexReady = true;
+        try {
+          for (const kb of listRegistries(workspace)) {
+            const info = { kb: kb.name, docs: kb.docCount };
+            try {
+              const idx = readIndex(workspace, kb.name);
+              if (!idx || typeof idx.numDocs !== 'number') {
+                // A KB with zero docs legitimately has no index yet.
+                if (kb.docCount > 0) { info.ready = false; info.reason = 'index missing'; indexReady = false; }
+                else info.ready = true;
+              } else if (idx.numDocs !== kb.docCount) {
+                info.ready = false;
+                info.reason = `index stale (${idx.numDocs} indexed vs ${kb.docCount} raw docs)`;
+                indexReady = false;
+              } else {
+                info.ready = true;
+                indexed++;
+              }
+            } catch (err) {
+              info.ready = false;
+              info.reason = err?.message || 'index unreadable';
+              indexReady = false;
+            }
+            kbs.push(info);
+          }
+        } catch (_) { /* registry unreadable — kb entries degrade, readiness too */ indexReady = false; }
+
+        const components = {
+          liveness: { ready: true }, // the handler executed — the process answers
+          storage,
+          sqlite,
+          index: { ready: indexReady, kbs, indexed },
+        };
+        const readiness = storage.ready && sqlite.ready && indexReady;
+
+        // Backwards-compatible flat fields (writeable/ok/studyDir/retriever)
+        // keep the round-6 contract for every existing consumer; the M4
+        // grouped view rides along additively.
+        return json(readiness ? 200 : 503, {
+          writeable,
+          studyDir,
+          ok: readiness,
+          retriever: getRetriever(),
+          liveness: { ok: true, uptimeSec: Math.round(process.uptime()) },
+          readiness: { ok: readiness, components },
+        });
       }),
     },
     // GET  /api/study/wrong-answers — list all; ?due=1 returns only due items.
@@ -771,36 +858,41 @@ function registerRoutes(ctx) {
           const action = body.action;
           if (!action) throw new Error('action is required');
 
-          switch (action) {
-            case 'mastered': {
-              if (!body.id) throw new Error('id is required for mastered');
-              return json(200, markMastered(workspace, body.id));
+          // M4: the read-modify-write actions serialize per workspace so
+          // concurrent redos/grade/practice calls cannot interleave and
+          // loose updates in wrong-answers.json.
+          return withWorkspaceLock(workspace, async () => {
+            switch (action) {
+              case 'mastered': {
+                if (!body.id) throw new Error('id is required for mastered');
+                return json(200, markMastered(workspace, body.id));
+              }
+              case 'practice': {
+                if (!body.id) throw new Error('id is required for practice');
+                return json(200, schedulePractice(workspace, body.id));
+              }
+              case 'answer': {
+                if (!body.id) throw new Error('id is required for answer');
+                const all = readWrongAnswers(workspace);
+                const item = all?.items?.find((it) => it.id === body.id);
+                if (!item) throw new Error(`Item ${body.id} not found`);
+                const correct = body.answer === item.correctIndex;
+                const result = gradedAnswer(workspace, body.id, correct);
+                // M3: redo outcomes also move the topic mastery (source: 'redo').
+                try {
+                  recordOutcome(workspace, (item.topic || '').trim() || '未分组', correct, { source: 'redo' });
+                } catch (_) { /* best-effort like grade-route mastery updates */ }
+                return json(200, {
+                  ...result,
+                  questionId: body.id,
+                  correct,
+                  expectedAnswer: item.correctIndex,
+                });
+              }
+              default:
+                throw new Error(`unknown action: ${action}`);
             }
-            case 'practice': {
-              if (!body.id) throw new Error('id is required for practice');
-              return json(200, schedulePractice(workspace, body.id));
-            }
-            case 'answer': {
-              if (!body.id) throw new Error('id is required for answer');
-              const all = readWrongAnswers(workspace);
-              const item = all?.items?.find((it) => it.id === body.id);
-              if (!item) throw new Error(`Item ${body.id} not found`);
-              const correct = body.answer === item.correctIndex;
-              const result = gradedAnswer(workspace, body.id, correct);
-              // M3: redo outcomes also move the topic mastery (source: 'redo').
-              try {
-                recordOutcome(workspace, (item.topic || '').trim() || '未分组', correct, { source: 'redo' });
-              } catch (_) { /* best-effort like grade-route mastery updates */ }
-              return json(200, {
-                ...result,
-                questionId: body.id,
-                correct,
-                expectedAnswer: item.correctIndex,
-              });
-            }
-            default:
-              throw new Error(`unknown action: ${action}`);
-          }
+          });
         }
 
         const workspace = resolveRequestWorkspace(ctx, request, null);
@@ -862,6 +954,12 @@ function registerRoutes(ctx) {
         const userAnswers = body.userAnswers || {}; // { [questionId]: selectedIndex }
         if (questions.length === 0) throw new Error('questions array is required');
 
+        // M4: pure computation first (validation, per-question scoring), then
+        // ONE locked section for every write the grade performs — wrong-item
+        // notebook, mastery batch, last-grade summary and the SQLite mirrors.
+        // Concurrent grades on the same workspace queue here instead of
+        // interleaving their read-modify-write cycles.
+        return withWorkspaceLock(workspace, () => {
         const perQuestion = [];
         const wrongItems = [];
         let score = 0;
@@ -930,6 +1028,7 @@ function registerRoutes(ctx) {
         try { dualWriteGrade(workspace, gradeResult); } catch (_) { /* diagnostics only */ }
 
         return json(200, { ...gradeResult, masteryUpdated });
+        }); // end withWorkspaceLock(grade writes)
       }),
     },
     // GET  /api/study/kb — list KBs; ?docs=&kb= lists docs; ?file=&kb= reads a
@@ -947,58 +1046,63 @@ function registerRoutes(ctx) {
           const action = body.action;
           const kb = body.kb || '';
 
-          switch (action) {
-            case 'create': {
-              if (!kb) throw new Error('kb name is required');
-              const result = createRegistry(workspace, kb, body.description || '');
-              try { syncKbRegistryFromJSON(workspace); } catch (_) { /* diagnostics only */ }
-              return json(200, { ok: true, action, data: result });
-            }
-            case 'delete': {
-              if (!kb) throw new Error('kb name is required');
-              const result = deleteRegistry(workspace, kb);
-              try { syncKbRegistryFromJSON(workspace); } catch (_) { /* diagnostics only */ }
-              return json(200, { ok: true, action, data: result });
-            }
-            case 'setDefault': {
-              if (!kb) throw new Error('kb name is required');
-              const reg = readJsonSafe(join(workspace, '.study', 'kb', 'kb_registry.json'));
-              if (!reg) throw new Error('No registry found');
-              if (!reg.knowledgeBases.some((k) => k.name === sanitizeName(kb))) {
-                throw new Error(`KB "${kb}" not found`);
+          // M4: registry/doc writes and the index rebuild serialize per
+          // workspace; reads (search) stay outside the lock only when they
+          // are pure reads — the switch's write cases queue, search does not.
+          return withWorkspaceLock(workspace, async () => {
+            switch (action) {
+              case 'create': {
+                if (!kb) throw new Error('kb name is required');
+                const result = createRegistry(workspace, kb, body.description || '');
+                try { syncKbRegistryFromJSON(workspace); } catch (_) { /* diagnostics only */ }
+                return json(200, { ok: true, action, data: result });
               }
-              reg.knowledgeBases = reg.knowledgeBases.map((k) => ({
-                ...k,
-                isDefault: k.name === sanitizeName(kb),
-              }));
-              writeJsonAtomic(join(workspace, '.study', 'kb', 'kb_registry.json'), reg);
-              return json(200, { ok: true, action, data: { kb: sanitizeName(kb) } });
-            }
-            case 'add': {
-              if (!kb) throw new Error('kb name is required');
-              if (!body.title) throw new Error('title is required');
-              const result = addDoc(workspace, kb, body.title, body.content || '');
-              try {
-                dualWriteKbDoc(workspace, kb, result.slug, { title: body.title });
-                syncKbRegistryFromJSON(workspace);
-              } catch (_) { /* diagnostics only */ }
-              return json(200, { ok: true, action, data: result });
-            }
-            case 'search': {
-              if (body.route === true || !kb) {
-                // M3 多库协同：先判主题（本地路由）再定向检索
+              case 'delete': {
+                if (!kb) throw new Error('kb name is required');
+                const result = deleteRegistry(workspace, kb);
+                try { syncKbRegistryFromJSON(workspace); } catch (_) { /* diagnostics only */ }
+                return json(200, { ok: true, action, data: result });
+              }
+              case 'setDefault': {
+                if (!kb) throw new Error('kb name is required');
+                const reg = readJsonSafe(join(workspace, '.study', 'kb', 'kb_registry.json'));
+                if (!reg) throw new Error('No registry found');
+                if (!reg.knowledgeBases.some((k) => k.name === sanitizeName(kb))) {
+                  throw new Error(`KB "${kb}" not found`);
+                }
+                reg.knowledgeBases = reg.knowledgeBases.map((k) => ({
+                  ...k,
+                  isDefault: k.name === sanitizeName(kb),
+                }));
+                writeJsonAtomic(join(workspace, '.study', 'kb', 'kb_registry.json'), reg);
+                return json(200, { ok: true, action, data: { kb: sanitizeName(kb) } });
+              }
+              case 'add': {
+                if (!kb) throw new Error('kb name is required');
+                if (!body.title) throw new Error('title is required');
+                const result = addDoc(workspace, kb, body.title, body.content || '');
+                try {
+                  dualWriteKbDoc(workspace, kb, result.slug, { title: body.title });
+                  syncKbRegistryFromJSON(workspace);
+                } catch (_) { /* diagnostics only */ }
+                return json(200, { ok: true, action, data: result });
+              }
+              case 'search': {
+                if (body.route === true || !kb) {
+                  // M3 多库协同：先判主题（本地路由）再定向检索
+                  const query = body.query || '';
+                  const r = await routeTopic(workspace, query);
+                  const results = await searchDocs(workspace, r.kb, query, 10);
+                  return json(200, { ok: true, action, data: { kb: r.kb, query, routed: r, results } });
+                }
                 const query = body.query || '';
-                const r = await routeTopic(workspace, query);
-                const results = await searchDocs(workspace, r.kb, query, 10);
-                return json(200, { ok: true, action, data: { kb: r.kb, query, routed: r, results } });
+                const results = await searchDocs(workspace, kb, query, 10);
+                return json(200, { ok: true, action, data: { kb, query, results } });
               }
-              const query = body.query || '';
-              const results = await searchDocs(workspace, kb, query, 10);
-              return json(200, { ok: true, action, data: { kb, query, results } });
+              default:
+                throw new Error(`unknown action: ${action}`);
             }
-            default:
-              throw new Error(`unknown action: ${action}`);
-          }
+          });
         }
 
         const workspace = resolveRequestWorkspace(ctx, request, null);
@@ -1088,13 +1192,16 @@ function registerRoutes(ctx) {
           const r = await routeTopic(workspace, body.topic);
           return json(200, { ok: true, topic: body.topic, ...r });
         }
-        // default: replace the mapping table wholesale
+        // default: replace the mapping table wholesale (M4: locked — the
+        // mapping write must not interleave with concurrent kb/grader writes)
         const mapping = body.mapping && typeof body.mapping === 'object' && !Array.isArray(body.mapping)
           ? body.mapping
           : null;
         if (!mapping) throw new Error('mapping object is required (or use {action:"route", topic:"..."})');
-        const result = setTopicMapping(workspace, mapping);
-        return json(200, { ok: true, ...result, file: TOPIC_MAP_FILE });
+        return withWorkspaceLock(workspace, () => {
+          const result = setTopicMapping(workspace, mapping);
+          return json(200, { ok: true, ...result, file: TOPIC_MAP_FILE });
+        });
       }),
     },
   ];

@@ -14,16 +14,45 @@ M3 扩展（学习路径规划 + 主题掌握度 + 跨库路由）固化为长�
 
 | 套件 | 命令 | 基线 |
 | --- | --- | --- |
-| 宿主单测 | `node --test tests/host/*.mjs` | 182 pass |
+| 宿主单测 | `node --test tests/host/*.mjs` | 208 pass |
 | 集成冒烟 | `node --test tests/integration/smoke.mjs` | 1 pass |
 | 17 步审计 e2e | `node --test tests/integration/e2e-17.mjs` | 17 pass |
 | M1 e2e | `node --test tests/integration/e2e-m1.mjs` | 11 pass |
 | M2 e2e | `node --test tests/integration/e2e-m2.mjs` | 10 pass |
 | M3 e2e | `node --test tests/integration/e2e-m3.mjs` | 13 pass |
+| M4 e2e | `node --test tests/integration/e2e-m4.mjs` | 10 pass |
 
 ```bash
 npm run gate        # 全绿输出 [gate] ✅，退出码 0
 ```
+
+### 多会话与就绪探针（M4）
+
+**会话隔离**：Study Server 的数据根是一个 session tree
+`<root>/sessions/<sessionId>/.study/`。会话目录只允许安全 id
+（`[A-Za-z0-9_-]+`，≤128）；路径解析经 `resolveWithin` 守卫（逃逸根目录
+的任何形式——包括 `..evil`、URL 编码、绝对路径注入——一律拒绝）。插件层
+**永不回退**：显式给出未注册的 `workspaceId` 返回 503 而不是落到别的会话；
+会话创建由宿主（demo-server / DSH 桌面宿主）负责。M2/M3 新增的数据
+（`.study/mastery.json`、`.study/kb/topic-map.json`）随会话目录天然隔离。
+
+**写串行**：所有写路由（判分/错题本 mastered/practice/kb 全部 action/
+topic-map 替换）经 per-workspace FIFO 锁（`src/queue.mjs`
+`withWorkspaceLock`）串行化，单会话 12 并发判分零丢失更新、文件不损坏
+（e2e-m4 步骤 5/6 断言）。同进程内不再有 last-writer-wins。
+
+**readiness 探针**：`/api/study/health` 在保留第 6 轮平铺契约（writeable/
+studyDir/retriever/ok）之外新增分组 `liveness`（进程活着）与 `readiness`
+（storage 可写 + sqlite 就绪 + 逐 KB 索引 doc 数与注册数一致）。未就绪 →
+503 带原因；`/api/study/live`、`/api/study/ready` 两个独立端点供部署监控。
+部署（Windows 常驻 / Docker / 定时快照 / 恢复演练）见
+`docs/deploy-windows.md`。
+
+**快照与恢复**：`tools/snapshot.mjs export|restore|list` 按会话导出全部
+`.study` 数据（含 study.db / WAL / SHM），manifest 校验 + 恢复前自动留底
+（`pre-restore-<ts>`，永不覆盖删除）；Windows 瞬态 EPERM rename 自动降级
+为 copy+rm。恢复演练实测记录见
+`docs/acceptance/assets/m4-restore-drill.txt`。
 
 逐套运行（调试用）：
 
@@ -43,6 +72,7 @@ node --test tests/integration/e2e-17.mjs   # 17 步审计 e2e（真实 HTTP）
 node --test tests/integration/e2e-m1.mjs   # M1 引用/校验/筛选 e2e（真实 HTTP）
 node --test tests/integration/e2e-m2.mjs   # M2 检索切换/双写/迁移回滚 e2e（真实 HTTP）
 node --test tests/integration/e2e-m3.mjs   # M3 计划/掌握度/跨库路由 e2e（真实 HTTP）
+node --test tests/integration/e2e-m4.mjs   # M4 多会话隔离/串行队列/readiness e2e（真实 HTTP）
 node tests/perf/retrieval-baseline.mjs     # 检索性能基线（500 文档 p95 < 200ms）
 ```
 
@@ -130,20 +160,20 @@ npm run demo                                  # http://127.0.0.1:18880
 DEMO_PORT=18881 DSH_WORKSPACE=/tmp/ws node tools/demo-server.mjs
 ```
 
-### 并发能力限制（单进程宿主模拟）
+### 并发能力限制（M4 后）
 
-demo-server 是**单进程单工作区**的宿主模拟，与 DSH 桌面宿主的多会话形态有
-本质差别，使用时注意：
+demo-server 自 M4 起是**单进程多会话**宿主：一个 `DSH_WORKSPACE` 目录树
+承载任意多个会话（`?workspaceId=` 显式指定可读写各自独立的
+`sessions/<id>/.study/`）。
 
-- **一个进程 = 一个 workspace**（`DSH_WORKSPACE` 或默认 `.demo-workspace/`）。
-  用 `?workspaceId=` 切换其他工作区的能力由路由支持，但 demo 的注册表里只
-  注册了一个。
-- **并发写安全由领域层保证，不是由 demo-server 保证**：`wrong-answers.json`
-  与索引写入走 tmp+rename 原子写，多请求并发判分不会损坏文件；但多个
-  demo-server 进程指向**同一个** workspace 目录时，进程间没有锁，仍有
-  last-writer-wins 丢更新的可能——不要这么用。
-- 单核事件循环，无多 worker；压测或并行会话场景不属于 demo-server 的目标，
-  多会话宿主是后续 M4（Study Server）的范畴。
+- **进程内写安全已解决**：写路由经 per-workspace FIFO 锁串行化
+  （`src/queue.mjs`），多请求并发判分/建库不再有丢失更新（e2e-m4 并发
+  步骤固化在 gate 基线里）。
+- **跨进程仍无锁**：多个 demo-server 进程指向**同一个** workspace 目录
+  时，进程间没有锁，仍有 last-writer-wins 丢更新的可能——部署时一个数据
+  根只跑一个进程（`docs/deploy-windows.md` 两种方案都按此约束写）。
+- 单核事件循环，无多 worker；单会话内大文件检索/判分仍是 CPU 串行，
+  超大规模并发不在 demo-server 目标内。
 
 ## 18880 与 18802 的关系
 

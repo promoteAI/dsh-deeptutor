@@ -34,6 +34,9 @@ const BASE = `http://127.0.0.1:${PORT}`;
 const PLUGIN_ROOT = join(ROOT, 'deeptutor-plugin');
 
 let workspace;
+// M4: the demo server lays workspaces out as a session tree; the e2e
+// drives the implicit default session.
+const sessionWs = () => join(workspace, 'sessions', 'default');
 let server;
 let serverLogs = '';
 
@@ -121,14 +124,14 @@ describe('M3 e2e: mastery + plan + cross-KB routing over real HTTP', () => {
     assert.equal(json.score, 1);
     assert.equal(json.wrongCount, 2);
     assert.equal(json.masteryUpdated, 3, 'M3: every graded question updates mastery');
-    const wa = JSON.parse(readFileSync(join(workspace, '.study', 'wrong-answers.json'), 'utf8'));
+    const wa = JSON.parse(readFileSync(join(sessionWs(), '.study', 'wrong-answers.json'), 'utf8'));
     assert.equal(wa.version, 2, 'wrong-answers.json stays schema v2');
     assert.equal(wa.items.length, 2);
     for (const it of wa.items) assert.ok(it.dueAt > it.wrongAt, '1-day due iron law');
   });
 
   test('step 3b: mastery.json exists as an independent file (encode-and-trend)', async () => {
-    const masteryPath = join(workspace, '.study', 'mastery.json');
+    const masteryPath = join(sessionWs(), '.study', 'mastery.json');
     assert.ok(existsSync(masteryPath), 'independent mastery file');
     const m = JSON.parse(readFileSync(masteryPath, 'utf8'));
     assert.equal(m.version, 1);
@@ -137,7 +140,7 @@ describe('M3 e2e: mastery + plan + cross-KB routing over real HTTP', () => {
     assert.equal(m.topics['勾股定理'].mastery, 48);
     assert.equal(m.topics['傅里叶变换'].mastery, 40);
     const keySet = Object.keys(waSchemaV2Fields()).sort();
-    for (const it of JSON.parse(readFileSync(join(workspace, '.study', 'wrong-answers.json'), 'utf8')).items) {
+    for (const it of JSON.parse(readFileSync(join(sessionWs(), '.study', 'wrong-answers.json'), 'utf8')).items) {
       assert.deepEqual(Object.keys(it).sort(), keySet, 'wrong-answer item fields unchanged');
     }
   });
@@ -197,7 +200,7 @@ describe('M3 e2e: mastery + plan + cross-KB routing over real HTTP', () => {
     assert.equal(status, 200);
     assert.equal(json.correct, true);
     assert.equal(json.intervalDays, 3, 'SRS ladder advanced 1→3');
-    const m = JSON.parse(readFileSync(join(workspace, '.study', 'mastery.json'), 'utf8'));
+    const m = JSON.parse(readFileSync(join(sessionWs(), '.study', 'mastery.json'), 'utf8'));
     // before=48, E=0.48, correct: 48 + max(1, round(20*(1-0.48))) = 48 + round(10.4)=10 → 58
     assert.equal(m.topics['勾股定理'].mastery, 58, '48 + 10 = 58 (correct redo step)');
     const redoRows = m.history.filter((h) => h.source === 'redo');

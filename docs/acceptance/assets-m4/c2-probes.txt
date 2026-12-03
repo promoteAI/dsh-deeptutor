@@ -1,0 +1,16 @@
+== /api/study/live ==
+{"ok":true,"uptimeSec":19}
+== /api/study/ready（HTTP 200）==
+{"ok":true,"components":{"liveness":{"ready":true},"storage":{"ready":true,"studyDir":"E:\\workspace\\dsh-deeptutor\\.tmp-acc-ws\\sessions\\default\\.study"},"sqlite":{"ready":true,"mode":"json-only","schemaVersion":null},"index":{"ready":true,"kbs":[],"indexed":0}}}
+HTTP 200
+== /api/study/health（分组契约 + 第 6 轮平铺字段）==
+{"writeable":true,"studyDir":"E:\\workspace\\dsh-deeptutor\\.tmp-acc-ws\\sessions\\default\\.study","ok":true,"retriever":"bm25","liveness":{"ok":true,"uptimeSec":19},"readiness":{"ok":true,"components":{"liveness":{"ready":true},"storage":{"ready":true,"studyDir":"E:\\workspace\\dsh-deeptutor\\.tmp-acc-ws\\sessions\\default\\.study"},"sqlite":{"ready":true,"mode":"json-only","schemaVersion":null},"index":{"ready":true,"kbs":[],"indexed":0}}}}
+== /api/study/sessions ==
+{"ok":true,"count":4,"sessions":[{"id":"default","path":"E:\\workspace\\dsh-deeptutor\\.tmp-acc-ws\\sessions\\default"},{"id":"sa","path":"E:\\workspace\\dsh-deeptutor\\.tmp-acc-ws\\sessions\\sa"},{"id":"sb","path":"E:\\workspace\\dsh-deeptutor\\.tmp-acc-ws\\sessions\\sb"},{"id":"race","path":"E:\\workspace\\dsh-deeptutor\\.tmp-acc-ws\\sessions\\race"}]}
+
+== 穿越 id → 400 ==
+{"error":true,"message":"invalid workspaceId: ../evil"}
+HTTP 400
+== 错题本隔离（sa 只含 accm4a*，sb 只含 accm4b*）==
+sa ids: accm4a2
+sb ids: accm4b1,accm4b2

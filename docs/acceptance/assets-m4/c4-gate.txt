@@ -1,0 +1,104 @@
+
+=== [gate] tests/host (expect 208 pass) ===
+▶ persistence
+  ✔ writes are atomic (no .tmp- files left behind) (0.8073ms)
+  ✔ the on-disk JSON is schema v2 and matches what the API returns (13.0529ms)
+✔ persistence (14.3388ms)
+ℹ tests 208
+ℹ suites 45
+ℹ pass 208
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1214.1851
+[gate] ok tests/host: 208 pass
+
+=== [gate] tests/integration/smoke (expect 1 pass) ===
+✔ study mode end-to-end smoke (165.1496ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 297.3707
+[gate] ok tests/integration/smoke: 1 pass
+
+=== [gate] tests/integration/e2e-17 (audit 17-step) (expect 17 pass) ===
+✔ step 14 last-grade: study_review data source serves the saved grade (3.2359ms)
+✔ step 15 unknown-404: unmatched route answers JSON 404 (17.295ms)
+✔ step 16 demo-page: GET / serves the operator demo HTML (15.8028ms)
+✔ step 17 kb-search-post: action=search body probe works (17th step made true) (4.9405ms)
+ℹ tests 17
+ℹ suites 0
+ℹ pass 17
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 547.6512
+[gate] ok tests/integration/e2e-17 (audit 17-step): 17 pass
+
+=== [gate] tests/integration/e2e-m1 (M1 citation/quiz-schema/topic-filter) (expect 11 pass) ===
+✔ M1-B7 retry path: corrected resubmission of a previously rejected payload grades (19.9255ms)
+✔ M1-B8 rejections persist nothing to the notebook (37.2195ms)
+✔ M1-C1 due queue accepts a topic filter parameter (50.1229ms)
+✔ M1-C2 due queue topic filter miss returns empty without error (5.1279ms)
+ℹ tests 11
+ℹ suites 0
+ℹ pass 11
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 577.3066
+[gate] ok tests/integration/e2e-m1 (M1 citation/quiz-schema/topic-filter): 11 pass
+
+=== [gate] tests/integration/e2e-m2 (M2 retriever/dual-write/migration-rollback) (expect 10 pass) ===
+✔ M2 e2e: SQLite migration + dual-write + rollback (150.1685ms)
+▶ M2 e2e: retriever swap keeps the route/protocol surface identical
+  ✔ health reports retriever=hybrid; routes and shapes unchanged (45.5742ms)
+✔ M2 e2e: retriever swap keeps the route/protocol surface identical (453.6818ms)
+ℹ tests 10
+ℹ suites 3
+ℹ pass 10
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1278.2336
+[gate] ok tests/integration/e2e-m2 (M2 retriever/dual-write/migration-rollback): 10 pass
+
+=== [gate] tests/integration/e2e-m3 (M3 plan/mastery/topic-routing) (expect 13 pass) ===
+  ✔ step 9: study_plan tool and study_mastery tool answer via demo bridge (29.3188ms)
+  ✔ step 10: dashboard fence contract — new fields only additive (route data check) (29.959ms)
+  ✔ step 11: no-workspace route still 503s (registry contract untouched) (2.2054ms)
+✔ M3 e2e: mastery + plan + cross-KB routing over real HTTP (549.3003ms)
+ℹ tests 13
+ℹ suites 1
+ℹ pass 13
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 921.2281
+[gate] ok tests/integration/e2e-m3 (M3 plan/mastery/topic-routing): 13 pass
+
+=== [gate] tests/integration/e2e-m4 (M4 multi-session isolation/lock/readiness) (expect 10 pass) ===
+  ✔ step 8: sessions endpoint lists what was created (2.4844ms)
+  ✔ step 9: legacy single-workspace layout still resolves to the default session (344.0164ms)
+  ✔ step 10: schema v2 fields unchanged in every session (fence) (4.0638ms)
+✔ M4 e2e: multi-session Study Server over real HTTP (979.9183ms)
+ℹ tests 10
+ℹ suites 1
+ℹ pass 10
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1350.7379
+[gate] ok tests/integration/e2e-m4 (M4 multi-session isolation/lock/readiness): 10 pass
+
+[gate] ✅ all suites green: host 208 pass, smoke 1 pass, e2e-17 17 steps, e2e-m1 11 steps, e2e-m2 10 steps, e2e-m3 13 steps, e2e-m4 10 steps.
