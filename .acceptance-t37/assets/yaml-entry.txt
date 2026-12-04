@@ -1,0 +1,37 @@
+data/plugins/promoteAI__dsh-deeptutor.yml
+-----------------------------------------
+url: https://github.com/promoteAI/dsh-deeptutor
+name: promoteAI/dsh-deeptutor
+category: usage
+description:
+  en: 'A pure-JS study mode: six model-facing tools (study_teach, study_quiz,
+       study_kb, study_review, study_plan, study_mastery) drive knowledge-base
+       retrieval, quiz generation with local rule-based grading, and a
+       wrong-answer notebook with spaced repetition. Answers are graded through
+       /api/study/grade with an explainable daily plan and an ELO-lite
+       per-topic mastery model; every graded miss is written to
+       .study/wrong-answers.json with a 1-day due rule. The web client
+       registers two chat fences (deeptutor-dashboard, deeptutor-quiz) and
+       three sidebar pages (notebook, knowledge base, review). Storage
+       dual-writes JSON and better-sqlite3, with a pluggable retriever and a
+       multi-session Study Server (tools/demo-server.mjs). No Python dependency.'
+  zh: '纯 JS 学习模式：六个模型侧工具（study_teach、study_quiz、study_kb、
+       study_review、study_plan、study_mastery）驱动知识库检索、出题与本地规则
+       判分、错题本间隔复习。作答经 /api/study/grade 判分，附可解释的每日学习
+       计划与 ELO-lite 主题掌握度模型；每道判错的题写入
+       .study/wrong-answers.json 并执行 1 天到期复习规则。Web 端注册两个聊天
+       围栏（deeptutor-dashboard、deeptutor-quiz）和三个侧边栏页（错题本、
+       知识库、温习）。存储为 JSON 与 better-sqlite3 双写，检索器可插拔，并带
+       多会话 Study Server（tools/demo-server.mjs）。零 Python 依赖。'
+
+代码核对（每条声明都有对应实现）
+  study_teach / study_quiz / study_kb / study_review → index.js:216/331/398/500
+  study_plan / study_mastery                          → index.js:576/623
+  /api/study/grade / health / kb / wrong-answers /
+  plan / mastery / topic-map                          → index.js（7 条路由）
+  deeptutor-dashboard / deeptutor-quiz                → client.js（各 4 处）
+  错题本 / 知识库 / 温习                              → client.js（3 个 sidebar 页）
+  JSON + SQLite 双写                                   → src/store.mjs, src/dualwrite.mjs
+  可插拔检索器                                          → src/retriever.mjs, src/kb.mjs setRetriever
+  多会话 Study Server                                  → tools/demo-server.mjs
+  零 Python 依赖                                       → 依赖仅 better-sqlite3（纯 JS/WASM）

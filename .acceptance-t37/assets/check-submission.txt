@@ -1,0 +1,17 @@
+$ cd awesome-dsh-plugin
+$ node scripts/check-submission.mjs --base origin/main \
+    --pr-created 2026-12-04 \
+    --only-list /path/to/onlylist.txt   # 单行：promoteAI__dsh-deeptutor.yml
+checking 1 entry
+  ok  https://github.com/promoteAI/dsh-deeptutor
+all checked entries pass
+EXIT:0
+
+对照的判据（与上游 CI 同款）
+  - filename == url 推出的 slug（promoteAI__dsh-deeptutor.yml）✓
+  - url 是 https://github.com/owner/repo 形状 ✓
+  - category ∈ 枚举（usage）✓
+  - description.en 存在、非空、单行、以句号结尾 ✓
+  - dsh.bundle manifest（cordis.patch.yml）可解析 ✓
+  - 仓库年龄 ≥ 1 天 ✓
+  - 本 PR 仅 1 个条目，batch-size ≤ 3 ✓

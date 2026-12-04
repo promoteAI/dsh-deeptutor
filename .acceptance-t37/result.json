@@ -1,0 +1,75 @@
+{
+ "title": "T-37 发布 DeepTutor 到 dsh-market：PR #21103 + 本地官方校验",
+ "scenario": "coding",
+ "surface": "web",
+ "plan": [
+  {
+   "id": "p1",
+   "title": "前置核对：源码仓库、topic、dsh.bundle 声明",
+   "method": "查询 GitHub API + 读 package.json / cordis.patch.yml",
+   "expected": "仓库存在且创建满 1 天；topic 含 dsh-plugin；dsh.bundle.patch 指向存在的 cordis.patch.yml",
+   "requiredEvidence": [
+    "text"
+   ]
+  },
+  {
+   "id": "p2",
+   "title": "撰写 YAML 条目（url/name/category/description.en+zh）",
+   "method": "读 contributing.md 与现有条目样例；对代码枚举工具/路由/围栏/侧边栏页",
+   "expected": "描述与代码逐条吻合，无夸大",
+   "requiredEvidence": [
+    "text"
+   ]
+  },
+  {
+   "id": "p3",
+   "title": "本地官方校验 check-submission.mjs",
+   "method": "在 fork 的 awesome-dsh-plugin 仓库运行官方脚本 node scripts/check-submission.mjs，仅检查本次新增条目（--base origin/main --only-list promoteAI__dsh-deeptutor.yml）",
+   "expected": "输出「ok https://github.com/promoteAI/dsh-deeptutor」与「all checked entries pass」，退出码 0",
+   "requiredEvidence": [
+    "text"
+   ]
+  }
+ ],
+ "cases": [
+  {
+   "id": "p1",
+   "surface": "web",
+   "status": "pass",
+   "observation": "前置三项全绿：GitHub API 显示 promoteAI/dsh-deeptutor 创建于 2026-11-25（满 9 天）、topics=[dsh-plugin]、package.json 的 dsh.bundle.patch=./cordis.patch.yml 存在且 cordis.patch.yml 位于仓库根（注册 id deeptutor，name @local/deeptutor，含 study 预设）。",
+   "evidence": [
+    {
+     "type": "text",
+     "path": "assets/repo-and-manifest.txt",
+     "description": "GitHub API 元信息 + 本地 package.json 与 cordis.patch.yml 的实际内容"
+    }
+   ]
+  },
+  {
+   "id": "p2",
+   "surface": "web",
+   "status": "pass",
+   "observation": "YAML 条目 6 行：url=https://github.com/promoteAI/dsh-deeptutor、name=promoteAI/dsh-deeptutor、category=usage、description.en 与 description.zh 均以句号结尾的单行。描述所声明的 6 个工具（study_teach/study_quiz/study_kb/study_review/study_plan/study_mastery）、2 个围栏（deeptutor-dashboard/deeptutor-quiz）、3 个侧边栏页（错题本/知识库/温习）、7 条 /api/study/* 路由、JSON+SQLite 双写、可插拔检索器、多会话 demo-server、零 Python 依赖，均已在 dsh-deeptutor 源码中逐条定位到实现位置。",
+   "evidence": [
+    {
+     "type": "text",
+     "path": "assets/yaml-entry.txt",
+     "description": "YAML 条目全文与对源码的逐条代码定位"
+    }
+   ]
+  },
+  {
+   "id": "p3",
+   "surface": "cli",
+   "status": "pass",
+   "observation": "node scripts/check-submission.mjs --base origin/main --pr-created 2026-12-04 --only-list promoteAI__dsh-deeptutor.yml 输出『ok https://github.com/promoteAI/dsh-deeptutor』+『all checked entries pass』。脚本覆盖 dsh.bundle manifest 枚举、仓库年龄、batch-size≤3、category 取值、description.en 单行且以句号结尾等 CI 同款判据。",
+   "evidence": [
+    {
+     "type": "text",
+     "path": "assets/check-submission.txt",
+     "description": "check-submission.mjs 的 stdout（all checked entries pass，exit 0）"
+    }
+   ]
+  }
+ ]
+}

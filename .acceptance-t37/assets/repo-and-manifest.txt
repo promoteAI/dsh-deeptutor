@@ -1,0 +1,23 @@
+[1] GitHub repos API promoteAI/dsh-deeptutor
+    created_at: 2026-11-25T10:50:34Z   (任务时点 2026-12-04 → 满 9 天，超过 1 天门槛)
+    pushed_at : 2026-12-04T03:25:41Z
+    default_branch: master
+
+[2] GitHub topics API
+    names: ["dsh-plugin"]
+
+[3] package.json (dsh 节)
+    "dsh": {
+      "bundle": { "patch": "./cordis.patch.yml" },
+      "client": { "platform": "web", "immediately": true,
+                  "inject": ["@deepseek-ai/dsh-client-ui-chat"] }
+    }
+
+[4] cordis.patch.yml (仓库根)
+    - insert:
+        - id: deeptutor
+          name: '@local/deeptutor'
+          config: {}
+        - id: preset-study
+          name: '@deepseek-ai/dsh-agent-preset'
+          config: { id: study, name: 学习模式, ... }
