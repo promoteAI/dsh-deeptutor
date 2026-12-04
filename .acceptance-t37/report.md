@@ -37,7 +37,7 @@ YAML 描述声明的每一条功能都在源码中定位到实现：
 ## 状态
 
 - [x] 本地校验全绿（`lh acceptance run validate` 亦确认证据目录结构合法）
-- [ ] 上游 CI `check` 通过（轮询中，见下）
+- [x] 上游 CI `check` 通过（conclusion: success，job 145153155697）
 - [ ] 维护者评审合并（held:author 反馈处理待命）
 
 ## 已知限制（本会话）
