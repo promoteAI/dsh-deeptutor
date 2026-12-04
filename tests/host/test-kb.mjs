@@ -15,7 +15,7 @@ import {
   addDoc,
   searchDocs,
   readDoc,
-} from '../../deeptutor-plugin/src/kb.mjs';
+} from '../../src/kb.mjs';
 
 let workspace;
 

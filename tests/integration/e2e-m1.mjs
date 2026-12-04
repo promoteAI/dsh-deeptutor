@@ -22,7 +22,7 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const DEMO_SERVER = path.join(ROOT, 'tools', 'demo-server.mjs');
-const PLUGIN_ROOT = path.join(ROOT, 'deeptutor-plugin');
+const PLUGIN_ROOT = ROOT;
 
 let child;
 let base;

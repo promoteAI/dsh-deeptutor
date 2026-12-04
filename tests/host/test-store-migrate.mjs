@@ -12,13 +12,13 @@ import { mkdtempSync, rmSync, existsSync, readFileSync, writeFileSync, mkdirSync
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import * as store from '../../deeptutor-plugin/src/store.mjs';
+import * as store from '../../src/store.mjs';
 import {
   migrateToSQLite,
   rollbackToJSON,
   migrationStatus,
-} from '../../deeptutor-plugin/src/migrate.mjs';
-import { tokenizeQuery } from '../../deeptutor-plugin/src/retriever.mjs';
+} from '../../src/migrate.mjs';
+import { tokenizeQuery } from '../../src/retriever.mjs';
 
 let workspace;
 

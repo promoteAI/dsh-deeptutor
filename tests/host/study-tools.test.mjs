@@ -9,7 +9,7 @@ import { mkdtempSync, rmSync, existsSync, readFileSync, mkdirSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { tokenize, buildIndex, search, attachRawDocs } from '../../deeptutor-plugin/src/idx.mjs';
+import { tokenize, buildIndex, search, attachRawDocs } from '../../src/idx.mjs';
 import {
   listRegistries,
   createRegistry,
@@ -17,7 +17,7 @@ import {
   addDoc,
   searchDocs,
   readDoc,
-} from '../../deeptutor-plugin/src/kb.mjs';
+} from '../../src/kb.mjs';
 import {
   readWrongAnswers,
   writeWrongAnswers,
@@ -28,8 +28,8 @@ import {
   dueToday,
   saveLastGrade,
   getLastGrade,
-} from '../../deeptutor-plugin/src/wa.mjs';
-import { validateQuestion, validateQuiz } from '../../deeptutor-plugin/src/quiz-schema.mjs';
+} from '../../src/wa.mjs';
+import { validateQuestion, validateQuiz } from '../../src/quiz-schema.mjs';
 
 // ---------------------------------------------------------------------------
 // Shared temp workspace

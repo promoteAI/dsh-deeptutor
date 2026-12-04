@@ -31,7 +31,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const PORT = 18895; // dedicated port; never collides with demo/e2e-17/m1/m2
 const BASE = `http://127.0.0.1:${PORT}`;
-const PLUGIN_ROOT = join(ROOT, 'deeptutor-plugin');
+const PLUGIN_ROOT = ROOT;
 
 let workspace;
 // M4: the demo server lays workspaces out as a session tree; the e2e

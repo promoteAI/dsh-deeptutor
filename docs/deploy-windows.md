@@ -129,7 +129,7 @@ services:
     environment:
       DEMO_PORT: "18880"
       DSH_WORKSPACE: /data
-      DEEPTUTOR_PLUGIN_ROOT: /app/deeptutor-plugin
+      DEEPTUTOR_PLUGIN_ROOT: /app
     ports:
       - "18880:18880"
     volumes:

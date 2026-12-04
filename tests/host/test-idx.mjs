@@ -8,7 +8,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { tokenize, buildIndex, search, attachRawDocs } from '../../deeptutor-plugin/src/idx.mjs';
+import { tokenize, buildIndex, search, attachRawDocs } from '../../src/idx.mjs';
 
 let workspace;
 

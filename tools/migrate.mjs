@@ -13,7 +13,7 @@ import {
   migrateToSQLite,
   rollbackToJSON,
   migrationStatus,
-} from '../deeptutor-plugin/src/migrate.mjs';
+} from '../src/migrate.mjs';
 
 const [cmd, wsArg] = process.argv.slice(2);
 const workspace = resolve(wsArg || '.demo-workspace');

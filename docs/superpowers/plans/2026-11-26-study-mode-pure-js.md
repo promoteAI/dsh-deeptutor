@@ -54,7 +54,7 @@ Remove `scripts/bootstrap.js` and the `.setup/` directory entirely (they depend 
 
 - [ ] **Step 2: Write the BM25 indexer module**
 
-Create `deeptutor-plugin/src/idx.mjs`. Exports:
+Create `./src/idx.mjs`. Exports:
 ```js
 function tokenize(text) // splits CJK into 2-grams, English by non-alpha chars
 function buildIndex(docs) // {path, content}[] → inverted index JSON
@@ -64,7 +64,7 @@ Inverted index is a plain object: `{term: {docId: {positions: [], count}}}`. Ter
 
 - [ ] **Step 3: Implement the KB storage module**
 
-Create `deeptutor-plugin/src/kb.mjs`. Exports:
+Create `./src/kb.mjs`. Exports:
 ```js
 function listRegistries(workspace) // reads kb_registry.json, returns [{name, description, createdAt, updatedAt, docCount}]
 function createRegistry(workspace, name, description) // writes kb_registry.json entry
@@ -77,7 +77,7 @@ Document titles are sanitized via `path.basename(name)`. File stored as `<worksp
 
 - [ ] **Step 4: Implement the wrong-answers store**
 
-Create `deeptutor-plugin/src/wa.mjs`. Exports:
+Create `./src/wa.mjs`. Exports:
 ```js
 function readWrongAnswers(workspace) // reads .study/wrong-answers.json, returns {items, version}
 function writeWrongAnswers(workspace, items) // atomic write via tmp+rename
@@ -147,7 +147,7 @@ Expected: all pass. Also run `node --check deeptutor-plugin/index.js` to verify 
 - [ ] **Step 9: Commit**
 
 ```bash
-git add deeptutor-plugin/index.js deeptutor-plugin/src/idx.mjs deeptutor-plugin/src/kb.mjs deeptutor-plugin/src/wa.mjs tests/ deeptutor-plugin/scripts/deleted-marker.txt
+git add deeptutor-plugin/index.js ./src/idx.mjs ./src/kb.mjs ./src/wa.mjs tests/ deeptutor-plugin/scripts/deleted-marker.txt
 git commit -m "refactor: rewrite plugin as pure-JS study mode tools"
 ```
 

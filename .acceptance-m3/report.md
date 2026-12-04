@@ -2,7 +2,7 @@
 
 任务：T-35（M3 教学闭环深化）· 交付提交：`1c7072d`（dsh-deeptutor master）
 验证环境：交付分支源码直接驱动——`tools/demo-server.mjs` 加载真实插件入口
-`deeptutor-plugin/index.js` 的 `apply()`（模拟 DSH 宿主上下文：tools.register /
+`index.js` 的 `apply()`（模拟 DSH 宿主上下文：tools.register /
 systemPrompt.section / connection.fetch.register / workspaceRegistry），把插件
 自注册的 `/api/study/*` 路由挂上真实 node:http 服务器；全部断言走真实 HTTP。
 这是 T-35 交付的真实产品表面（demo-server 桥接只薄封装领域层 `src/*.mjs`，

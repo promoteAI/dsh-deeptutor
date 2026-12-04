@@ -19,7 +19,7 @@
   信封，themes/topics/history 三键，无 v2 字段混入）和
   `.study/kb/topic-map.json`（主题映射表）✅
 - 领域层双宿主复用：mastery / planner / topicroute 全部在
-  `deeptutor-plugin/src/` 实现；demo-server 桥接零领域逻辑（只在演示页
+  `./src/` 实现；demo-server 桥接零领域逻辑（只在演示页
   加了 M3 按钮组的 HTML）✅
 - 不回归第 6 轮基线：gate 六套件全绿（见下表），既有 186 用例一个未删 ✅
 
@@ -27,7 +27,7 @@
 
 ### 1. 主题级掌握度模型（任务项 2）
 
-- 新增 `deeptutor-plugin/src/mastery.mjs`：独立文件
+- 新增 `./src/mastery.mjs`：独立文件
   `<workspace>/.study/mastery.json`，`{version:1, topics:{<topic>:{mastery,
   updates, updatedAt}}, history:[{topic, at, before, after, correct,
   source}]}`。
@@ -49,7 +49,7 @@
 
 ### 2. 学习路径自动规划（任务项 1，可解释）
 
-- 新增 `deeptutor-plugin/src/planner.mjs`：`buildTodayPlan(workspace)`
+- 新增 `./src/planner.mjs`：`buildTodayPlan(workspace)`
   生成「讲解 → 出题 → 复习」步骤序列。
   - 主题池 = 错题本主题 ∪ mastery 已记录主题；讲解槽位取掌握度 <70 的
     最弱主题（升序，默认 2 个）；出题主题取有错题记录的主题（默认 2 个）；
@@ -66,7 +66,7 @@
 
 ### 3. 多知识库协同路由（任务项 3）
 
-- 新增 `deeptutor-plugin/src/topicroute.mjs`：先判主题再定向检索。
+- 新增 `./src/topicroute.mjs`：先判主题再定向检索。
   1. **主题映射表**：`<workspace>/.study/kb/topic-map.json`
      （`{topic: kbName}`），`setTopicMapping/readTopicMapping` 管理；
      命中即用，但目标库必须存在于注册表——死条目穿透到规则层，不会

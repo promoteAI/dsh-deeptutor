@@ -11,8 +11,8 @@ import {
   HybridRetriever,
   createRetriever,
   tokenizeQuery,
-} from '../../deeptutor-plugin/src/retriever.mjs';
-import { tokenize } from '../../deeptutor-plugin/src/idx.mjs';
+} from '../../src/retriever.mjs';
+import { tokenize } from '../../src/idx.mjs';
 
 const DOCS = [
   { path: 'gougu.md', content: '勾股定理：直角三角形两直角边 a、b 与斜边 c 满足 a^2+b^2=c^2。常用勾股数有 3-4-5、5-12-13。' },

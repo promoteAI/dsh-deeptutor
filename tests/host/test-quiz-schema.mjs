@@ -5,7 +5,7 @@
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { validateQuestion, validateQuiz } from '../../deeptutor-plugin/src/quiz-schema.mjs';
+import { validateQuestion, validateQuiz } from '../../src/quiz-schema.mjs';
 
 /** A minimal fully-valid question. */
 function validQuestion(overrides = {}) {

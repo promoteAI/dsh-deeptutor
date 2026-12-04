@@ -7,7 +7,7 @@ import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import { setTimeout as sleep } from 'node:timers/promises';
 
-import { withWorkspaceLock, pendingLockCount } from '../../deeptutor-plugin/src/queue.mjs';
+import { withWorkspaceLock, pendingLockCount } from '../../src/queue.mjs';
 
 describe('withWorkspaceLock', () => {
   test('serializes concurrent sections on the same key (FIFO order)', async () => {

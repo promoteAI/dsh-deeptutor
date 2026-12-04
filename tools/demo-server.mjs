@@ -23,7 +23,7 @@ import http from 'node:http';
 import path from 'node:path';
 import { mkdirSync, readFileSync, statSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { SessionRegistry, sanitizeSessionId } from '../deeptutor-plugin/src/sessions.mjs';
+import { SessionRegistry, sanitizeSessionId } from '../src/sessions.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PLUGIN_ROOT =

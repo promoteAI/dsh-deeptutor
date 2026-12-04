@@ -14,11 +14,11 @@ import { mkdtempSync, rmSync, writeFileSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { buildTodayPlan } from '../../deeptutor-plugin/src/planner.mjs';
-import { writeWrongAnswers } from '../../deeptutor-plugin/src/wa.mjs';
-import { recordOutcome, recordOutcomes } from '../../deeptutor-plugin/src/mastery.mjs';
-import { createRegistry, addDoc } from '../../deeptutor-plugin/src/kb.mjs';
-import { setTopicMapping, TOPIC_MAP_FILE } from '../../deeptutor-plugin/src/topicroute.mjs';
+import { buildTodayPlan } from '../../src/planner.mjs';
+import { writeWrongAnswers } from '../../src/wa.mjs';
+import { recordOutcome, recordOutcomes } from '../../src/mastery.mjs';
+import { createRegistry, addDoc } from '../../src/kb.mjs';
+import { setTopicMapping, TOPIC_MAP_FILE } from '../../src/topicroute.mjs';
 
 let workspace;
 

@@ -25,7 +25,7 @@
 
 ### 1. 会话与安全（任务项 1）
 
-- **SessionRegistry**（`deeptutor-plugin/src/sessions.mjs`）：
+- **SessionRegistry**（`./src/sessions.mjs`）：
   session tree `<root>/sessions/<sessionId>`；list/createSession/
   resolve/loadFromDisk（重启采纳既有目录，跳过敌意名）。
 - **session id 校验**：`[A-Za-z0-9_-]+`、≤128、不 `.` 开头结尾
@@ -41,7 +41,7 @@
 
 ### 2. 写串行（任务项 1 后半：消除并发写竞争）
 
-- **keyed async mutex**（`deeptutor-plugin/src/queue.mjs`
+- **keyed async mutex**（`./src/queue.mjs`
   `withWorkspaceLock`）：per-workspace FIFO 链，`await tail` 等待更早
   临界区，finally 释放并 GC 空桶。初版曾在 gate 上暴露自死锁
   （gate 只能由 release 解开而 release 却在 await 之后）——修复后

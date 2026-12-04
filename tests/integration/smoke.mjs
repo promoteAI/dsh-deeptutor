@@ -25,7 +25,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-const PLUGIN_ROOT = fileURLToPath(new URL('../../deeptutor-plugin/', import.meta.url));
+const PLUGIN_ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 test('study mode end-to-end smoke', async () => {

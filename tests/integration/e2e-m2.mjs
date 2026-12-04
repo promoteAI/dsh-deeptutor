@@ -29,7 +29,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const PORT = 18893; // dedicated port; never collides with demo/e2e-17/e2e-m1
 const BASE = `http://127.0.0.1:${PORT}`;
-const PLUGIN_ROOT = join(ROOT, 'deeptutor-plugin');
+const PLUGIN_ROOT = ROOT;
 
 let workspace;
 // M4: the demo server lays workspaces out as a session tree; the e2e
@@ -70,7 +70,7 @@ after(async () => {
 
 function storeClose() {
   // release the WAL handles this process opened during dual-write assertions
-  return import('../../deeptutor-plugin/src/store.mjs').then((s) => s.closeStore(sessionWs()));
+  return import('../../src/store.mjs').then((s) => s.closeStore(sessionWs()));
 }
 
 async function api(method, path, body) {
@@ -150,7 +150,7 @@ describe('M2 e2e: SQLite migration + dual-write + rollback', () => {
   });
 
   test('step 8: migrate JSON → SQLite; counts match; status records dual-write', async () => {
-    const m = await import('../../deeptutor-plugin/src/migrate.mjs');
+    const m = await import('../../src/migrate.mjs');
     const result = m.migrateToSQLite(sessionWs());
     assert.equal(result.migrated, true);
     assert.equal(result.items, 1);
@@ -169,7 +169,7 @@ describe('M2 e2e: SQLite migration + dual-write + rollback', () => {
     assert.equal(wa.items.length, 2);
 
     // SQLite mirrors both, same ids
-    const s = await import('../../deeptutor-plugin/src/store.mjs');
+    const s = await import('../../src/store.mjs');
     const db = s.openStore(sessionWs());
     const dbItems = s.readWrongAnswers(db);
     s.closeStore(sessionWs());
@@ -183,7 +183,7 @@ describe('M2 e2e: SQLite migration + dual-write + rollback', () => {
   });
 
   test('step 10: SQLite readback preserves every schema-v2 field', async () => {
-    const s = await import('../../deeptutor-plugin/src/store.mjs');
+    const s = await import('../../src/store.mjs');
     const db = s.openStore(sessionWs());
     const dbItem = s.readWrongAnswers(db).find((i) => i.id === 'p72');
     s.closeStore(sessionWs());
@@ -193,8 +193,8 @@ describe('M2 e2e: SQLite migration + dual-write + rollback', () => {
   });
 
   test('step 11: rollback → study.db gone, JSON intact with the v2 field set', async () => {
-    const m = await import('../../deeptutor-plugin/src/migrate.mjs');
-    const s = await import('../../deeptutor-plugin/src/store.mjs');
+    const m = await import('../../src/migrate.mjs');
+    const s = await import('../../src/store.mjs');
     s.closeStore(sessionWs()); // release this process's handle (server holds its own)
     const result = m.rollbackToJSON(sessionWs());
     assert.equal(result.rolledBack, true);

@@ -26,7 +26,7 @@ import {
   masteryFile,
   K,
   START,
-} from '../../deeptutor-plugin/src/mastery.mjs';
+} from '../../src/mastery.mjs';
 
 assert.equal(K, 20, 'learning rate K is 20 (documented)');
 assert.equal(START, 50, 'new topics start at mastery 50');

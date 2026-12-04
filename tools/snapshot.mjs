@@ -24,7 +24,7 @@ import {
   rmSync, statSync, writeFileSync, renameSync,
 } from 'node:fs';
 import { join, dirname, resolve } from 'node:path';import { fileURLToPath } from 'node:url';
-import { sanitizeSessionId } from '../deeptutor-plugin/src/sessions.mjs';
+import { sanitizeSessionId } from '../src/sessions.mjs';
 
 const SESSION_DATA = [
   'wrong-answers.json',

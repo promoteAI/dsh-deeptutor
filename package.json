@@ -1,28 +1,41 @@
 {
-  "name": "dsh-deeptutor",
-  "version": "1.0.0",
+  "name": "@local/deeptutor",
+  "version": "2.0.0",
   "private": true,
   "type": "module",
+  "description": "Pure-JS study mode for DeepSeek Harness: teach, quiz with local grading, wrong-answer notebook with spaced repetition, and knowledge-base management. Zero Python dependency.",
   "scripts": {
     "demo": "node tools/demo-server.mjs",
     "test": "node --test tests/host/*.mjs",
     "gate": "node tools/gate.mjs"
   },
-  "description": "DeepSeek Harness（DSH）的纯 JS 学习模式插件工作区：讲解、出题判分、错题本 间隔复习、知识库管理，零 Python 依赖。设计与移植说明见 `docs/superpowers/specs/2026-11-26-study-mode-pure-js-design.md` 与 `deeptutor-plugin/docs/DETAIL.zh.md`。",
-  "main": "index.js",
-  "directories": {
-    "doc": "docs",
-    "test": "tests"
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
   },
-  "repository": {
-    "type": "git",
-    "url": "git+https://github.com/promoteAI/dsh-deeptutor.git"
+  "files": [
+    "index.js",
+    "client.js",
+    "src",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "docs",
+    "icon.svg"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-chat"
+      ]
+    }
   },
-  "keywords": [],
-  "bugs": {
-    "url": "https://github.com/promoteAI/dsh-deeptutor/issues"
-  },
-  "homepage": "https://github.com/promoteAI/dsh-deeptutor#readme",
   "dependencies": {
     "better-sqlite3": "^13.2.0"
   }

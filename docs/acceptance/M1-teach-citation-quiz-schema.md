@@ -6,7 +6,7 @@
 - 零 Python 依赖：本轮新增文件全部为纯 JS（`src/quiz-schema.mjs`、`tests/host/test-quiz-schema.mjs`、`tests/integration/e2e-m1.mjs`）✅
 - 判分恒为本地规则引擎：校验模块只做结构校验，判分逻辑未动（`/api/study/grade` 的 isCorrect 计算仍是本地比较）✅
 - 判分后落错题本（1 天 due 铁律）：grade 路由写错题本路径未动，e2e-17 step 9 继续断言 `dueAt = wrongAt + 1d` ✅
-- 领域层双宿主复用：quiz 校验在 `deeptutor-plugin/src/quiz-schema.mjs` 实现；`index.js` 与 demo-server 桥接层只调用不改写 ✅
+- 领域层双宿主复用：quiz 校验在 `./src/quiz-schema.mjs` 实现；`index.js` 与 demo-server 桥接层只调用不改写 ✅
 - 不回归第 6 轮基线：见下表 ✅
 
 ## 一、交付内容
@@ -30,7 +30,7 @@
 
 ### 2. 出题 schema 强校验（study_quiz / grade 链路）
 
-- 新增 `deeptutor-plugin/src/quiz-schema.mjs`（领域层，双宿主可复用）：
+- 新增 `./src/quiz-schema.mjs`（领域层，双宿主可复用）：
   - `validateQuestion`：id/stem 非空、options 恰 4 项且每项非空、
     correctIndex 为整数且 ∈ [0,3]、explanation 非空；
   - `validateQuiz`：questions 数组非空；逐题校验；返回 `{ok, issues,

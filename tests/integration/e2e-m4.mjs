@@ -38,7 +38,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const PORT = 18897; // dedicated port; never collides with demo/e2e-17/m1/m2/m3
 const BASE = `http://127.0.0.1:${PORT}`;
-const PLUGIN_ROOT = join(ROOT, 'deeptutor-plugin');
+const PLUGIN_ROOT = ROOT;
 
 const sessionWs = (s) => join(s, 'sessions', 'default'); // legacy-layout helper for step 9
 let workspace;
@@ -159,7 +159,7 @@ describe('M4 e2e: multi-session Study Server over real HTTP', () => {
     //     drive one route handler directly with a registry that does NOT
     //     contain the id (the demo-server auto-creates, the plugin must
     //     still refuse — that is the DSH-host isolation contract).
-    const { apply } = await import('../../deeptutor-plugin/index.js');
+    const { apply } = await import('../../index.js');
     const routes = new Map();
     apply({
       get: (k) => (k === 'workspaceRegistry'

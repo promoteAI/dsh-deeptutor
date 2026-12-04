@@ -19,8 +19,8 @@ import {
   readTopicMapping,
   setTopicMapping,
   TOPIC_MAP_FILE,
-} from '../../deeptutor-plugin/src/topicroute.mjs';
-import { createRegistry, addDoc, listRegistries } from '../../deeptutor-plugin/src/kb.mjs';
+} from '../../src/topicroute.mjs';
+import { createRegistry, addDoc, listRegistries } from '../../src/kb.mjs';
 
 let workspace;
 

@@ -16,7 +16,7 @@ import {
   markMastered,
   schedulePractice,
   dueToday,
-} from '../../deeptutor-plugin/src/wa.mjs';
+} from '../../src/wa.mjs';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 

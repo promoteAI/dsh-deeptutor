@@ -13,7 +13,7 @@ import {
   sanitizeSessionId,
   resolveWithin,
   SessionRegistry,
-} from '../../deeptutor-plugin/src/sessions.mjs';
+} from '../../src/sessions.mjs';
 
 let root;
 

@@ -7,7 +7,7 @@
   `package.json` dependencies 逐项核查：`better-sqlite3` 一项，无任何 python 工具链。检索三实现全部纯 JS ✅
 - 判分恒为本地规则引擎：grade 路由判分逻辑（`isCorrect = selected === correctIndex`）未改 ✅
 - 判分后落错题本（1 天 due 铁律）：`addWrongAnswer` JSON 路径保持事实源，e2e-m2 step 7 继续断言 `dueAt > wrongAt` ✅
-- 领域层双宿主复用：retriever / store / migrate / dualwrite 全部在 `deeptutor-plugin/src/` 实现；
+- 领域层双宿主复用：retriever / store / migrate / dualwrite 全部在 `./src/` 实现；
   demo-server 桥接零改动（挂载的仍是插件自注册路由），调用方只走接口 ✅
 - 不回归第 6 轮基线：见下表，17 步 e2e 与 smoke 全量重跑通过 ✅
 - better-sqlite3 原生编译可用性：已在目标环境（Windows 11 / Node v24.19.0 / prebuilt binary）实测加载成功；
@@ -18,7 +18,7 @@
 
 ### 1. Retriever 可插拔接口（任务项 1）
 
-- 新增 `deeptutor-plugin/src/retriever.mjs`：统一签名
+- 新增 `./src/retriever.mjs`：统一签名
   `retriever.search(kbDocs, kb, query, opts)` → `[{file, score, snippet, offset, kb}]`。
   - `BM25Retriever`（默认）：包装 `src/idx.mjs`（buildIndex/search/attachRawDocs），
     idx.mjs 算法零改动；
@@ -51,11 +51,11 @@
 
 ### 3. SQLite 迁移（任务项 3，better-sqlite3 已验证可用）
 
-- 新增 `deeptutor-plugin/src/store.mjs`（schema v3）：
+- 新增 `./src/store.mjs`（schema v3）：
   `wrong_answers`（13 列 = schema v2 字段全集，options 以 JSON 串存）、
   `grade_history`（成绩流水，payload 全量 JSON）、`kb_registry` / `kb_docs`
   （知识库元数据；**文档正文仍在 raw/*.md**，SQLite 只存目录）、`meta`。
-- 新增 `deeptutor-plugin/src/migrate.mjs`：
+- 新增 `./src/migrate.mjs`：
   - `migrateToSQLite`：先备份 JSON（`.study/backup-json-v2/<时间戳>/`，
     从不覆盖旧备份）→ 全量同步行 → 行数校验（不等即抛错）→ 写
     `migrated_at` + `json_dual_write=1`；
@@ -64,7 +64,7 @@
     （含 WAL/SHM 侧车）；
   - 双向幂等：重复 up 收敛为 `{migrated:false}`；无库时 back 为 no-op；
     migrate → rollback → migrate 循环有专测。
-- 新增 `deeptutor-plugin/src/dualwrite.mjs`：验证期 JSON 双写。JSON 保持
+- 新增 `./src/dualwrite.mjs`：验证期 JSON 双写。JSON 保持
   读写事实源；grade 路由每次判分后把错题项 + 成绩流水镜像进 SQLite，
   KB create/delete/add 同步注册表与文档目录。SQLite 写失败仅记入有界
   诊断环（`dualWriteStatus()`），绝不打断业务流。每次写操作开-关连接，

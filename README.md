@@ -3,7 +3,7 @@
 DeepSeek Harness（DSH）的纯 JS 学习模式插件工作区：讲解、出题判分、错题本
 间隔复习、知识库管理，零 Python 依赖。设计与移植说明见
 `docs/superpowers/specs/2026-11-26-study-mode-pure-js-design.md` 与
-`deeptutor-plugin/docs/DETAIL.zh.md`。
+`docs/DETAIL.zh.md`。
 
 ## 一键门禁 `npm run gate`
 
@@ -190,5 +190,5 @@ demo-server 自 M4 起是**单进程多会话**宿主：一个 `DSH_WORKSPACE` �
 - 零 Python 依赖；任何新依赖必须为纯 JS 或 WASM。
 - 判分恒为本地规则引擎（`/api/study/grade` + `answer` 动作），绕开模型。
 - 判分后错题必落 `.study/wrong-answers.json`（1 天 due 铁律）。
-- `tools/demo-server.mjs` 只薄封装 `deeptutor-plugin/`（领域层 `src/*.mjs`），
+- `tools/demo-server.mjs` 只薄封装 `./`（原 deeptutor-plugin/，已提升为仓库根目录）（领域层 `src/*.mjs`），
   不复制领域逻辑。

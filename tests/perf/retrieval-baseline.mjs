@@ -12,8 +12,8 @@ import { performance } from 'node:perf_hooks';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createRetriever, tokenizeQuery } from '../../deeptutor-plugin/src/retriever.mjs';
-import { buildIndex, search as bm25Search, attachRawDocs } from '../../deeptutor-plugin/src/idx.mjs';
+import { createRetriever, tokenizeQuery } from '../../src/retriever.mjs';
+import { buildIndex, search as bm25Search, attachRawDocs } from '../../src/idx.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 
